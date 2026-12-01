@@ -51,10 +51,12 @@ class FilesScreen(YyamaScreen):
 
 - Override `compose_body()`, never `compose()`.
 - `on_mount` of the base class runs too. You do not call it.
-- Read your data once when the tab first opens: in `on_mount`, or in `on_screen_resume`, not
-  in both. Textual sends `ScreenResume` also when the tab is first shown, just after `Mount`.
-  If the data can change while the user is on another tab, read it in `on_screen_resume` only
-  (call `super().on_screen_resume()` first).
+- Read your data in `on_mount`, or in `on_screen_resume` when it can change while the user
+  is on another tab; not in both (call `super().on_screen_resume()` first). Textual sends
+  `ScreenResume` when the tab is first shown, and Textual 8.2 sends it twice in a row then.
+  So start the read with `run_blocking` and the default `exclusive=True` in one group: the
+  second call replaces the first, and one read runs. A queue of your own ("read again when
+  this read ends") makes two reads.
 - `HELP` is plain text. The `?` help shows it with the keys.
 
 ## Keys
