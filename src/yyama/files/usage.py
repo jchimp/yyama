@@ -5,7 +5,8 @@ from typing import Literal
 
 from yyama.core.errors import YyamaError
 from yyama.core.paths import Paths
-from yyama.core.store import list_profile_names, open_stores, read_profile
+from yyama.core.store import list_profile_names, read_profile
+from yyama.server.liveness import live_servers
 
 type UserKind = Literal["profile", "server"]
 type UserRole = Literal["model", "mmproj", "draft_model"]
@@ -56,8 +57,8 @@ def find_users(paths: Paths, alias: str) -> FileUsage:
     A profile names a file in `model`, `mmproj` and `draft_model`. A server (`state.json`)
     has the same three fields. The comparison is exact, as the profile code compares.
 
-    `state.json` is read as it is. A server whose process has ended is removed by the server
-    feature, not here, so call this after that cleanup when the answer must be exact.
+    Only live servers count: the records of servers whose process ended are removed on the
+    way (`yyama.server.liveness.live_servers`).
 
     Args:
         paths: The locations.
@@ -77,7 +78,7 @@ def find_users(paths: Paths, alias: str) -> FileUsage:
         for role, value in _roles(profile.model, profile.mmproj, profile.draft_model):
             if value == alias:
                 users.append(FileUser("profile", name, role))
-    for server in open_stores(paths).state.read().servers:
+    for server in live_servers(paths):
         for role, value in _roles(server.model, server.mmproj, server.draft_model):
             if value == alias:
                 users.append(FileUser("server", server.name, role, server.pid))

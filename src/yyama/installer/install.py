@@ -27,6 +27,7 @@ from yyama.installer.download import download_asset
 from yyama.installer.extract import extract_archive, find_server
 from yyama.installer.github import ReleaseAsset, resolve_release
 from yyama.installer.target import NvidiaInfo, choose_backend, detect_target, probe_nvidia
+from yyama.server.liveness import live_servers
 
 type Phase = Literal["resolving", "downloading", "extracting", "finishing"]
 
@@ -401,13 +402,15 @@ class RemoveResult:
 
 
 def servers_using_install(paths: Paths, install_id: str) -> list[RunningServer]:
-    """List the servers in `state.json` that run from an install.
+    """List the live servers that run from an install.
+
+    The records of servers whose process ended are removed on the way.
 
     Args:
         paths: The locations.
         install_id: The install id.
     """
-    servers = open_stores(paths).state.read().servers
+    servers = live_servers(paths)
     return [server for server in servers if server.install == install_id]
 
 
@@ -425,8 +428,8 @@ def remove_install(
         paths: The locations.
         install_id: The install id.
         dry_run: Report the effect and change nothing. The "in use" check still runs.
-        running_servers: Gives the servers that run now. None reads `state.json`. The server
-            feature can give a function that drops the servers whose process has ended.
+        running_servers: Gives the servers that run now. None: `live_servers`, which drops
+            the records of servers whose process ended.
         clock: Used for the waits of a rename.
 
     Raises:
