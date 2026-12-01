@@ -21,27 +21,52 @@ from yyama.tui.context import AppContext
 from yyama.tui.navigation import Navigation
 from yyama.tui.screens.base import YyamaScreen
 from yyama.tui.screens.dashboard import DashboardScreen
-from yyama.tui.screens.files import FilesScreen
 from yyama.tui.screens.help import HelpScreen, screen_keys
-from yyama.tui.screens.hugging_face import HuggingFaceScreen
-from yyama.tui.screens.llama_cpp import LlamaCppScreen
-from yyama.tui.screens.profiles import ProfilesScreen
-from yyama.tui.screens.settings import SettingsScreen
 from yyama.tui.services import Services, build_services
 from yyama.tui.tabs import TAB_IDS, TABS, TabId, as_tab_id, next_tab
 from yyama.tui.transfers import TRANSFER_KINDS, TransferManager
 from yyama.tui.widgets.notice import show_error
 from yyama.tui.workers import run_blocking
 
-SCREENS: dict[TabId, type[YyamaScreen]] = {
-    "dashboard": DashboardScreen,
-    "hugging-face": HuggingFaceScreen,
-    "files": FilesScreen,
-    "profiles": ProfilesScreen,
-    "llama-cpp": LlamaCppScreen,
-    "settings": SettingsScreen,
-}
-"""The screen class of each tab."""
+
+def screen_class(tab: TabId) -> type[YyamaScreen]:
+    """Return the screen class of a tab.
+
+    The Dashboard is the first tab and is imported with the app. The module of another tab
+    is imported when that tab opens the first time: the five modules and the Textual widgets
+    that they use make the start slower, and many sessions open only some tabs.
+
+    Args:
+        tab: The id of the tab.
+    """
+    match tab:
+        case "dashboard":
+            return DashboardScreen
+        case "hugging-face":
+            from yyama.tui.screens.hugging_face import HuggingFaceScreen
+
+            return HuggingFaceScreen
+        case "files":
+            from yyama.tui.screens.files import FilesScreen
+
+            return FilesScreen
+        case "profiles":
+            from yyama.tui.screens.profiles import ProfilesScreen
+
+            return ProfilesScreen
+        case "llama-cpp":
+            from yyama.tui.screens.llama_cpp import LlamaCppScreen
+
+            return LlamaCppScreen
+        case "settings":
+            from yyama.tui.screens.settings import SettingsScreen
+
+            return SettingsScreen
+
+
+def _make_screen(tab: TabId) -> Screen[Any]:
+    return screen_class(tab)()
+
 
 TEXTUAL_THEMES: dict[ThemeName, str] = {"dark": "textual-dark", "light": "textual-light"}
 """The Textual theme of each yyama theme. The colors are in Textual; none are in yyama."""
@@ -70,8 +95,9 @@ class YyamaApp(App[None]):
 
     TITLE = f"yyama {__version__}"
     CSS_PATH = "app.tcss"
+    # Textual calls the function of a mode when the mode opens the first time.
     MODES: ClassVar[dict[str, str | Callable[[], Screen[Any]]]] = {
-        tab: SCREENS[tab] for tab in TAB_IDS
+        tab: partial(_make_screen, tab) for tab in TAB_IDS
     }
     DEFAULT_MODE = "dashboard"
 

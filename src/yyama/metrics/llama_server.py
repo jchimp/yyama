@@ -5,13 +5,16 @@ the sample has `None` values and a short `reason`.
 """
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-import httpx
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from yyama.core.clock import Clock
 from yyama.metrics.prometheus import metric_value, parse_prometheus_text
 from yyama.server.network import server_url
+
+if TYPE_CHECKING:
+    import httpx
 
 REQUEST_TIMEOUT = 2.0
 """Seconds for one request. `/metrics` and `/slots` are answered by the main loop of the server
@@ -202,7 +205,7 @@ def _failure_reason(status: int) -> str:
     return f"HTTP {status}"
 
 
-def read_server(client: httpx.Client, host: str, port: int, clock: Clock) -> ServerSample:
+def read_server(client: "httpx.Client", host: str, port: int, clock: Clock) -> ServerSample:
     """Read `/metrics` and `/slots` of one server. Never raises for a network problem.
 
     `/metrics` is read before `/slots`, one after the other, because the live token total is
@@ -221,6 +224,10 @@ def read_server(client: httpx.Client, host: str, port: int, clock: Clock) -> Ser
         501 (no `--metrics`) or answers 503 (it loads), the counters are all None and `reason`
         says why.
     """
+    # Imported here, not at the top: the TUI imports this module at start, and `httpx` takes
+    # about 0.1 s to load. The client that the caller gives has loaded it already.
+    import httpx
+
     url = server_url(host, port)
     try:
         response = client.get(f"{url}/metrics", timeout=REQUEST_TIMEOUT)

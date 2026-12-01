@@ -4,14 +4,16 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
-import httpx
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, UrlConstraints, ValidationError
 
 from yyama.core.errors import YyamaError
 from yyama.core.store import describe_validation_error
 from yyama.installer.assets import has_binary_assets
+
+if TYPE_CHECKING:
+    import httpx
 
 LLAMA_REPO = "ggml-org/llama.cpp"
 API_HOST = "api.github.com"
@@ -65,6 +67,10 @@ def _api_headers(url: str, env: Mapping[str, str]) -> dict[str, str]:
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
+    # `httpx` is imported in the functions, not at the top: the TUI imports this module at
+    # start, and `httpx` takes about 0.1 s to load. See `yyama.core.http`.
+    import httpx
+
     token = env.get(TOKEN_ENV_VAR, "").strip()
     # The token is for the API host only; it must never reach a download host.
     if token and httpx.URL(url).host == API_HOST:
@@ -72,7 +78,9 @@ def _api_headers(url: str, env: Mapping[str, str]) -> dict[str, str]:
     return headers
 
 
-def _get(client: httpx.Client, url: str, headers: Mapping[str, str]) -> httpx.Response:
+def _get(client: "httpx.Client", url: str, headers: Mapping[str, str]) -> "httpx.Response":
+    import httpx
+
     try:
         return client.get(url, headers=dict(headers))
     except httpx.HTTPError as error:
@@ -82,7 +90,7 @@ def _get(client: httpx.Client, url: str, headers: Mapping[str, str]) -> httpx.Re
 
 
 def fetch_release(
-    client: httpx.Client, tag: str | None = None, *, env: Mapping[str, str] | None = None
+    client: "httpx.Client", tag: str | None = None, *, env: Mapping[str, str] | None = None
 ) -> Release:
     """Get one release from the GitHub API.
 
@@ -140,7 +148,7 @@ class ResolvedRelease:
 
 
 def resolve_release(
-    client: httpx.Client, tag: str | None = None, *, env: Mapping[str, str] | None = None
+    client: "httpx.Client", tag: str | None = None, *, env: Mapping[str, str] | None = None
 ) -> ResolvedRelease:
     """Find the release that has the binaries for a tag, or for the latest release.
 

@@ -4,7 +4,9 @@ A feature adds its commands in `<feature>/commands.py`, in `register(app)`. Do n
 commands here.
 
 Nothing here may import `textual`, directly or through a feature: `yyama --help` must stay
-fast and must work without a terminal UI.
+fast and must work without a terminal UI. For the same reason a `commands.py` imports its
+feature modules and the heavy libraries (Pydantic, `httpx`, `gguf`, `psutil`, Rich) inside the
+command functions: every command imports all `commands.py` modules, to build the command tree.
 """
 
 from typing import Annotated
@@ -15,7 +17,6 @@ import typer
 from typer import _click as click
 from typer.core import TyperGroup
 
-from yyama import __version__
 from yyama.config import commands as config_commands
 from yyama.core.console import echo, print_error
 from yyama.core.errors import YyamaError
@@ -51,6 +52,9 @@ app = typer.Typer(
 
 def _print_version(value: bool) -> None:
     if value:
+        # Read here, not at the top: the version loads `importlib.metadata`.
+        from yyama import __version__
+
         echo(f"yyama {__version__}")
         raise typer.Exit
 

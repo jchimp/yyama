@@ -7,18 +7,9 @@ Each command parses, calls the plain functions of this feature, and prints. The 
 import threading
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
-from rich.progress import (
-    BarColumn,
-    DownloadColumn,
-    Progress,
-    TaskID,
-    TextColumn,
-    TimeRemainingColumn,
-    TransferSpeedColumn,
-)
 
 from yyama.core.console import JsonOption, echo, make_console, print_json, print_table, warn
 from yyama.core.paths import load_paths
@@ -26,7 +17,9 @@ from yyama.files.display import format_size
 from yyama.hf.browse import list_repo_entries, search_repos
 from yyama.hf.files import RepoEntry
 from yyama.hf.model import DEFAULT_SEARCH_LIMIT, HubClient, PullCancelledError
-from yyama.hf.pull import ProgressFn, PullProgress, PullResult, pull_model
+
+if TYPE_CHECKING:
+    from yyama.hf.pull import ProgressFn, PullProgress, PullResult
 
 _NOT_AVAILABLE = "n/a"
 _CANCEL_WAIT_SECONDS = 15.0
@@ -133,8 +126,20 @@ def repo(
 
 
 @contextmanager
-def _progress_display() -> Generator[ProgressFn]:
+def _progress_display() -> Generator["ProgressFn"]:
     """Show the progress of a pull on stderr: a Rich bar on a terminal, lines in a log."""
+    # Imported here, as `pull_model` in `pull`: `cli.py` imports this module for every
+    # command, also `--help`, and only a pull shows a bar or stores a file.
+    from rich.progress import (
+        BarColumn,
+        DownloadColumn,
+        Progress,
+        TaskID,
+        TextColumn,
+        TimeRemainingColumn,
+        TransferSpeedColumn,
+    )
+
     console = make_console(stderr=True)
     if not console.is_terminal:
         yield _line_printer()
@@ -149,7 +154,7 @@ def _progress_display() -> Generator[ProgressFn]:
     )
     tasks: dict[int, TaskID] = {}
 
-    def update(report: PullProgress) -> None:
+    def update(report: "PullProgress") -> None:
         task = tasks.get(report.file_index)
         if task is None:
             count = f" [{report.file_index}/{report.file_count}]" if report.file_count > 1 else ""
@@ -165,11 +170,11 @@ def _progress_display() -> Generator[ProgressFn]:
         yield update
 
 
-def _line_printer() -> ProgressFn:
+def _line_printer() -> "ProgressFn":
     """Make a progress function that prints a line for each 10 percent, for a log file."""
     last_step: dict[int, int] = {}
 
-    def print_line(report: PullProgress) -> None:
+    def print_line(report: "PullProgress") -> None:
         percent = 100 if report.total_bytes == 0 else report.done_bytes * 100 // report.total_bytes
         step = percent // 10
         if last_step.get(report.file_index) == step:
@@ -185,7 +190,7 @@ def _line_printer() -> ProgressFn:
     return print_line
 
 
-def _run_until_interrupted(work: Callable[[threading.Event], PullResult]) -> PullResult:
+def _run_until_interrupted(work: Callable[[threading.Event], "PullResult"]) -> "PullResult":
     """Run `work` in a thread, and set its cancel event on Ctrl+C.
 
     The pull runs in a thread so that Ctrl+C is seen at once, also while the network is slow.
@@ -243,6 +248,8 @@ def pull(
     ] = False,
 ) -> None:
     """Download a model from Hugging Face and add it to the local files."""
+    from yyama.hf.pull import pull_model
+
     client = make_client()
     paths = load_paths()
     with _progress_display() as show:

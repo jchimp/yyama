@@ -8,7 +8,6 @@ error with the field name, not a setting that is silently ignored; and a record 
 version wrote is not rewritten without its new fields.
 """
 
-import re
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Annotated, Literal, cast
 
@@ -22,56 +21,21 @@ from pydantic import (
     StrictInt,
 )
 
-from yyama.core.errors import YyamaError
+# The plain values are in `constants.py`, which does not import Pydantic. They are imported
+# here as well, so that `schemas` stays the one place to import the shared types from.
+from yyama.core.constants import BACKENDS as BACKENDS
+from yyama.core.constants import DEFAULT_HOST as DEFAULT_HOST
+from yyama.core.constants import DEFAULT_PORT_RANGE_START as DEFAULT_PORT_RANGE_START
+from yyama.core.constants import DEFAULT_THEME as DEFAULT_THEME
+from yyama.core.constants import NAME_PATTERN as NAME_PATTERN
+from yyama.core.constants import NAME_RULE as NAME_RULE
+from yyama.core.constants import THEMES as THEMES
+from yyama.core.constants import Backend as Backend
+from yyama.core.constants import FileKind as FileKind
+from yyama.core.constants import ThemeName as ThemeName
+from yyama.core.constants import check_name as check_name
+from yyama.core.constants import is_valid_name as is_valid_name
 from yyama.core.flags import ProfileFlags, validate_profile_flags
-
-NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
-"""Names become file names (profiles, logs) and CLI arguments, so the character set is
-limited to what is safe on Windows and Linux without quoting."""
-
-NAME_RULE = (
-    "Use 1 to 64 characters: letters, digits, '.', '_' or '-'. Start with a letter or digit."
-)
-
-DEFAULT_HOST = "127.0.0.1"
-DEFAULT_PORT_RANGE_START = 8080
-
-type Backend = Literal["cpu", "cuda", "vulkan", "metal"]
-BACKENDS: tuple[Backend, ...] = ("cpu", "cuda", "vulkan", "metal")
-
-type ThemeName = Literal["dark", "light"]
-THEMES: tuple[ThemeName, ...] = ("dark", "light")
-DEFAULT_THEME: ThemeName = "dark"
-
-type FileKind = Literal["model", "mmproj"]
-"""`mmproj` is a multimodal projector: it is loaded next to a model and cannot run alone."""
-
-
-def is_valid_name(text: str) -> bool:
-    """Return True when the text follows the name rule (`NAME_RULE`).
-
-    Args:
-        text: A profile name, alias or install id.
-    """
-    return NAME_PATTERN.fullmatch(text) is not None
-
-
-def check_name(text: str, what: str = "name") -> str:
-    """Check a name that the user typed.
-
-    Args:
-        text: The name.
-        what: What the name is for the message, for example "profile name".
-
-    Returns:
-        The name, unchanged.
-
-    Raises:
-        YyamaError: The name does not follow the rule. The message gives the rule.
-    """
-    if not is_valid_name(text):
-        raise YyamaError(f"'{text}' is not a valid {what}.", NAME_RULE)
-    return text
 
 
 def _name(value: str) -> str:

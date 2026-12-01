@@ -11,15 +11,27 @@ memory. See `tests/files/test_gguf_meta.py`, which checks this on a 3 GiB file.
 
 import re
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from gguf import GGUFReader, LlamaFileType
+if TYPE_CHECKING:
+    from gguf import GGUFReader
 
-_FILE_TYPE_NAMES: dict[int, str] = {
-    # `MOSTLY_Q4_K_M` is `Q4_K_M`, and `ALL_F32` is `F32`: the names that people use.
-    member.value: re.sub(r"^(MOSTLY|ALL)_", "", member.name)
-    for member in LlamaFileType
-}
+# `gguf` is imported in the functions that read, not at the top: it loads numpy (about 0.1 s),
+# and `ps`, `run` and the TUI import this module through the file records but read a file
+# only when a scan finds a new one.
+
+
+@cache
+def _file_type_names() -> dict[int, str]:
+    from gguf import LlamaFileType
+
+    return {
+        # `MOSTLY_Q4_K_M` is `Q4_K_M`, and `ALL_F32` is `F32`: the names that people use.
+        member.value: re.sub(r"^(MOSTLY|ALL)_", "", member.name)
+        for member in LlamaFileType
+    }
 
 
 @dataclass(frozen=True)
@@ -55,7 +67,7 @@ def quantization_name(file_type: int) -> str:
         For example `Q4_K_M`. A number that this version of `gguf` does not know gives
         `ftype <number>`.
     """
-    return _FILE_TYPE_NAMES.get(file_type, f"ftype {file_type}")
+    return _file_type_names().get(file_type, f"ftype {file_type}")
 
 
 def read_gguf_metadata(path: Path) -> GgufMetadata:
@@ -71,8 +83,12 @@ def read_gguf_metadata(path: Path) -> GgufMetadata:
         GgufReadError: The file cannot be opened or parsed (not GGUF, too short, damaged,
             or a version that `gguf` does not know).
     """
+    from gguf import GGUFReader
+
     try:
-        return _read(path)
+        # `reader` goes out of scope when `_read` returns and releases the map. On Windows a
+        # file with a live map cannot be deleted, and `files rm` can follow a read.
+        return _read(GGUFReader(path))
     except Exception as error:
         # `gguf` raises ValueError, OSError, IndexError, struct and numpy errors for a bad
         # file, and none of them is a stable contract. A bad file must never stop a scan,
@@ -81,10 +97,7 @@ def read_gguf_metadata(path: Path) -> GgufMetadata:
         raise GgufReadError(f"{path.name} cannot be read as GGUF: {reason}") from error
 
 
-def _read(path: Path) -> GgufMetadata:
-    reader = GGUFReader(path)
-    # `reader` goes out of scope at the return and releases the map. On Windows a file with
-    # a live map cannot be deleted, and `files rm` can follow a read.
+def _read(reader: "GGUFReader") -> GgufMetadata:
     architecture = _text(reader, "general.architecture")
     file_type = _integer(reader, "general.file_type")
     return GgufMetadata(
@@ -100,7 +113,7 @@ def _read(path: Path) -> GgufMetadata:
     )
 
 
-def _text(reader: GGUFReader, key: str) -> str | None:
+def _text(reader: "GGUFReader", key: str) -> str | None:
     field = reader.get_field(key)
     if field is None:
         return None
@@ -108,7 +121,7 @@ def _text(reader: GGUFReader, key: str) -> str | None:
     return value if isinstance(value, str) and value != "" else None
 
 
-def _integer(reader: GGUFReader, key: str) -> int | None:
+def _integer(reader: "GGUFReader", key: str) -> int | None:
     field = reader.get_field(key)
     if field is None:
         return None

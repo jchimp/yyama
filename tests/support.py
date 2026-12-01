@@ -1,6 +1,8 @@
 """Fakes and helpers that the tests of all features share. The fixtures are in conftest.py."""
 
+import ast
 import subprocess
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -33,6 +35,19 @@ def run_cli(*args: str, input: str | None = None, env: dict[str, str] | None = N
     """
     result = CliRunner().invoke(app, list(args), input=input, env=env, catch_exceptions=False)
     return CliResult(result.exit_code, result.stdout, result.stderr)
+
+
+def loaded_after(code: str, names: tuple[str, ...]) -> list[str]:
+    """Run `code` in a new interpreter and return which of `names` it loaded.
+
+    A new interpreter, because in the test process other tests have loaded most modules.
+    """
+    probe = f"{code}\nimport sys\nprint([name for name in {names!r} if name in sys.modules])\n"
+    result = subprocess.run(
+        [sys.executable, "-c", probe], capture_output=True, text=True, timeout=60, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    return ast.literal_eval(result.stdout.strip().splitlines()[-1])
 
 
 class FakeClock:

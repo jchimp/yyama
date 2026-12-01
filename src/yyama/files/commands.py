@@ -4,7 +4,7 @@ Each command parses, calls the plain functions of this feature, and prints. The 
 `records.py`, `scan.py` and `usage.py`, so that the TUI can call it too.
 """
 
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
@@ -19,24 +19,20 @@ from yyama.core.console import (
     warn,
 )
 from yyama.core.paths import Paths, load_paths
-from yyama.core.schemas import ModelFile
 from yyama.files.display import format_size
-from yyama.files.records import (
-    ModelEntry,
-    get_model,
-    list_models,
-    missing_file_error,
-    plan_removal,
-    remove_model,
-    rename_model,
-)
-from yyama.files.scan import scan
-from yyama.files.usage import ensure_not_in_use
+
+if TYPE_CHECKING:
+    from yyama.core.schemas import ModelFile
+    from yyama.files.records import ModelEntry
 
 _NOT_AVAILABLE = "n/a"
 
 
 def _scan_and_report(paths: Paths) -> None:
+    # The feature modules are imported in the functions, not at the top: `cli.py` imports
+    # this module for every command, also `--help`, and they load Pydantic and `gguf` (numpy).
+    from yyama.files.scan import scan
+
     # The reference scans before every command that looks up a file, so a file that was
     # copied in by hand is found. Notices go to stderr: stdout stays for data.
     result = scan(paths)
@@ -46,7 +42,7 @@ def _scan_and_report(paths: Paths) -> None:
         warn(warning)
 
 
-def _quantization(model: ModelFile) -> str:
+def _quantization(model: "ModelFile") -> str:
     # The label that the user pulled wins: the header has only a coarse type, and a
     # `UD-Q4_K_XL` file from Hugging Face has the header type Q4_K_M.
     if model.source is not None and model.source.quant is not None:
@@ -58,11 +54,13 @@ def _number(value: int | None) -> str:
     return _NOT_AVAILABLE if value is None else str(value)
 
 
-def _json_row(entry: ModelEntry) -> dict[str, object]:
+def _json_row(entry: "ModelEntry") -> dict[str, object]:
     return {**entry.model.model_dump(mode="json"), "status": entry.status, "path": str(entry.path)}
 
 
 def _list(as_json: bool) -> None:
+    from yyama.files.records import list_models
+
     paths = load_paths()
     _scan_and_report(paths)
     entries = list_models(paths)
@@ -102,6 +100,8 @@ def list_(as_json: JsonOption = False) -> None:
 
 def show(alias: Annotated[str, typer.Argument(help="Alias of a file.")]) -> None:
     """Show the details and the stored metadata of one file."""
+    from yyama.files.records import get_model, missing_file_error
+
     paths = load_paths()
     _scan_and_report(paths)
     entry = get_model(paths, alias)
@@ -135,6 +135,8 @@ def rename(
     new_alias: Annotated[str, typer.Argument(help="New alias.")],
 ) -> None:
     """Change the alias of a file. The file on the disk is not renamed."""
+    from yyama.files.records import rename_model
+
     paths = load_paths()
     _scan_and_report(paths)
     result = rename_model(paths, alias, new_alias)
@@ -156,6 +158,9 @@ def rm(
     dry_run: DryRunOption = False,
 ) -> None:
     """Delete a file and its record. For a file that is not found: the record only."""
+    from yyama.files.records import plan_removal, remove_model
+    from yyama.files.usage import ensure_not_in_use
+
     paths = load_paths()
     _scan_and_report(paths)
     plan = plan_removal(paths, alias)

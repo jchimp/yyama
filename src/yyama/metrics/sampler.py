@@ -21,8 +21,7 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
-
-import httpx
+from typing import TYPE_CHECKING
 
 from yyama.core.clock import SYSTEM_CLOCK, Clock
 from yyama.core.http import create_client
@@ -42,6 +41,10 @@ from yyama.metrics.system import PsutilApi, SystemApi, read_process_rss
 from yyama.metrics.types import GpuSample, HardwareSample
 from yyama.server.liveness import live_servers
 from yyama.server.network import server_url
+
+if TYPE_CHECKING:
+    # For the types only: `create_client` imports `httpx` at the first read of a server.
+    import httpx
 
 
 @dataclass(frozen=True)
@@ -205,7 +208,7 @@ class StatsSampler:
         self,
         list_servers: Callable[[], list[RunningServer]],
         *,
-        client: httpx.Client | None = None,
+        client: "httpx.Client | None" = None,
         clock: Clock = SYSTEM_CLOCK,
         hardware: Callable[[], HardwareSample] = sample_hardware,
         system: SystemApi | None = None,
@@ -216,7 +219,8 @@ class StatsSampler:
         Args:
             list_servers: Gives the live servers at each tick. `create_sampler` gives
                 `live_servers`.
-            client: The HTTP client. None makes one that `close()` closes.
+            client: The HTTP client. None makes one at the first read of a server, which
+                `close()` closes.
             clock: The time source for rates.
             hardware: Reads CPU, RAM and GPUs. It keeps its own state between calls (the CPU
                 meter), so the same reader must serve all ticks.
@@ -225,7 +229,9 @@ class StatsSampler:
         """
         self._list_servers = list_servers
         self._owns_client = client is None
-        self._client = client or create_client()
+        # Made at the first read of a server, not here: `httpx` takes about 0.1 s to load, and
+        # with no server running the TUI shows its first sample without it.
+        self._client = client
         self._clock = clock
         self._hardware = hardware
         self._system = system or PsutilApi()
@@ -241,7 +247,7 @@ class StatsSampler:
 
     def close(self) -> None:
         """Close the HTTP client when the sampler made it. It does not stop NVML."""
-        if self._owns_client:
+        if self._owns_client and self._client is not None:
             self._client.close()
 
     def latest(self) -> StatsSnapshot | None:
@@ -320,8 +326,15 @@ class StatsSampler:
             return snapshot
 
     def _read_servers(self, servers: list[RunningServer]) -> list[ServerSample]:
+        if not servers:
+            return []
+        # Under the tick lock, so two ticks never make two clients.
+        if self._client is None:
+            self._client = create_client()
+        client = self._client
+
         def read(server: RunningServer) -> ServerSample:
-            return read_server(self._client, server.host, server.port, self._clock)
+            return read_server(client, server.host, server.port, self._clock)
 
         if len(servers) < 2:
             return [read(server) for server in servers]
@@ -363,7 +376,7 @@ class StatsSampler:
             self._latest = snapshot
 
 
-def create_sampler(paths: Paths, *, client: httpx.Client | None = None) -> StatsSampler:
+def create_sampler(paths: Paths, *, client: "httpx.Client | None" = None) -> StatsSampler:
     """Make a sampler for the real machine: `live_servers`, real `psutil` and NVML.
 
     The caller calls `close()` when it is done. NVML is released with `shutdown_hardware()`.

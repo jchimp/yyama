@@ -1,29 +1,23 @@
 """The `config` commands: `config get`, `config set`, `config unset` (PRD 4.7)."""
 
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from yyama.config.settings import (
-    SETTING_KEYS,
-    Setting,
-    SettingChange,
-    check_key,
-    read_setting,
-    read_settings,
-    set_setting,
-    unset_setting,
-)
+from yyama.config.keys import SETTING_KEYS
 from yyama.core.console import JsonOption, echo, print_json, warn
 from yyama.core.paths import resolve_home
+
+if TYPE_CHECKING:
+    from yyama.config.settings import Setting, SettingChange
 
 _KEY_LIST = ", ".join(SETTING_KEYS)
 _NOT_SET = "(not set)"
 _RECORD_KIND = {"installs_dir": "install", "models_dir": "GGUF file"}
 
 
-def _report(change: SettingChange) -> None:
+def _report(change: "SettingChange") -> None:
     setting = change.setting
     suffix = " (default)" if setting.is_default else ""
     echo(f"{setting.key} is now {setting.value or _NOT_SET}{suffix}.")
@@ -37,7 +31,7 @@ def _report(change: SettingChange) -> None:
             )
 
 
-def _json_row(setting: Setting) -> dict[str, object]:
+def _json_row(setting: "Setting") -> dict[str, object]:
     return {"key": setting.key, "value": setting.value, "is_default": setting.is_default}
 
 
@@ -46,6 +40,10 @@ def get(
     as_json: JsonOption = False,
 ) -> None:
     """Show the settings, or the value of one setting."""
+    # The feature is imported in each command, not at the top: `cli.py` imports this module
+    # for every command, also `--help`, and the stores load Pydantic.
+    from yyama.config.settings import check_key, read_setting, read_settings
+
     home = resolve_home()
     if key is not None:
         setting = read_setting(home, check_key(key))
@@ -76,11 +74,15 @@ def set_(
     ],
 ) -> None:
     """Set a setting. A folder is created when it does not exist; no files are moved."""
+    from yyama.config.settings import check_key, set_setting
+
     _report(set_setting(resolve_home(), check_key(key), value, Path.cwd()))
 
 
 def unset(key: Annotated[str, typer.Argument(help=f"One of: {_KEY_LIST}.")]) -> None:
     """Remove a setting, so that its default applies."""
+    from yyama.config.settings import check_key, unset_setting
+
     _report(unset_setting(resolve_home(), check_key(key)))
 
 
