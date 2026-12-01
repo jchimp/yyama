@@ -351,7 +351,11 @@ async def test_the_checklist_marks_done_steps_and_goes_when_all_exist(
         fakes.files.entries = [_entry()]
         fakes.profiles.profiles = profiles("fast")
         # A return to the tab reads what a start needs again.
-        await pilot.press("3", "1")
+        # Through the navigation, not the keys: a key can reach a field of the other tab.
+        app.navigation.go("files")
+        await wait_until(pilot, lambda: app.current_mode == "files")
+        app.navigation.go("dashboard")
+        await wait_until(pilot, lambda: app.current_mode == "dashboard")
         await wait_until(pilot, lambda: "No server is running" in static_text(app, "#tokens-empty"))
         assert "✗" not in static_text(app, "#tokens-empty")
 
@@ -460,15 +464,20 @@ async def test_the_history_goes_on_while_another_tab_is_open(
         chart = dashboard(app).query_one("#tokens", LineChart)
         await wait_until(pilot, lambda: bool(chart.series) and len(chart.series[0].values) >= 3)
         await pilot.press("3")
+        await wait_until(pilot, lambda: app.current_mode == "files")
+        await pilot.pause(0.1)
         before = fakes.servers.samples
-        await wait_until(pilot, lambda: fakes.servers.samples >= before + 5)
-        assert app.current_mode == "files"
-        await pilot.press("1")
-        await wait_until(pilot, lambda: len(chart.series[0].values) >= before + 5)
+        reads = len(fakes.servers.called("list_servers"))
+        await wait_until(pilot, lambda: fakes.servers.samples >= before + 8)
+        # On another tab a tick only samples: no list read, no log follow.
+        assert len(fakes.servers.called("list_servers")) == reads
+        assert all(cancel.is_set() for _, cancel in fakes.servers.follows)
+        app.navigation.go("dashboard")
+        await wait_until(pilot, lambda: len(chart.series[0].values) >= before + 8)
         # One value per sample: no hole for the time on the Files tab.
         values = chart.series[0].values
         assert None not in values
-        assert len(values) >= before + 5
+        assert len(values) >= before + 8
 
 
 async def test_a_sample_error_is_shown_once(run_tui: RunTui, fakes: FakeServices) -> None:

@@ -260,12 +260,14 @@ class DashboardScreen(YyamaScreen):
                     return
                 error_shown = False
                 self._snapshot, self._history = snapshot, history
-                if self._servers_changed(snapshot):
-                    self._read_lists()
+                # On another tab a tick only adds to the history (one call in a thread):
+                # no list read, no redraw. A return to the tab reads and draws everything.
                 if self._is_open():
+                    if self._servers_changed(snapshot):
+                        self._read_lists()
                     self._render_all()
             tick += 1
-            if tick % self.LIST_EVERY == 0:
+            if tick % self.LIST_EVERY == 0 and self._is_open():
                 self._read_lists()
             await asyncio.sleep(max(0.0, self.SAMPLE_SECONDS - (time.monotonic() - begin)))
 
@@ -276,7 +278,7 @@ class DashboardScreen(YyamaScreen):
         return listed != {item.name for item in snapshot.servers}
 
     def _read_lists(self) -> None:
-        if self._listing_busy or not self._alive():
+        if self._listing_busy or not self._is_open():
             return
         self._listing_busy = True
         servers = self.services.servers
@@ -301,7 +303,7 @@ class DashboardScreen(YyamaScreen):
         self._render_all()
 
     def _read_setup(self) -> None:
-        if not self._alive():
+        if not self._is_open():
             return
         if self._setup_busy:
             # One read at a time: a second worker of the group would cancel the first before
@@ -356,7 +358,9 @@ class DashboardScreen(YyamaScreen):
 
     def _on_theme_changed(self, theme: Theme) -> None:
         del theme
-        self._render_table(force=True)
+        # On another tab the next draw makes the cells again with the new colors.
+        if self._is_open():
+            self._render_table(force=True)
 
     # --- Rows and selection ------------------------------------------------------------------
 
@@ -414,7 +418,8 @@ class DashboardScreen(YyamaScreen):
         self._set_selection(table.selected_key)
 
     def _render_all(self) -> None:
-        if not self._alive():
+        # Widgets of a tab that is not shown are not drawn: the return to the tab draws.
+        if not self._is_open():
             return
         self._render_table()
         self._render_details()
