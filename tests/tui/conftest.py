@@ -1,0 +1,62 @@
+"""Fixtures for TUI tests: fake services, and the app run headless with them."""
+
+import asyncio
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+
+import pytest
+from textual.pilot import Pilot
+
+from tests.tui.fakes import FakeServices
+from yyama.core.schemas import ThemeName
+from yyama.tui.app import YyamaApp
+
+type RunTui = Callable[..., AbstractAsyncContextManager[tuple[YyamaApp, Pilot[None]]]]
+"""`run_tui(size=(120, 40), ascii_mode=False, theme="dark")`, used with `async with`."""
+
+
+@pytest.fixture
+def fakes() -> Iterator[FakeServices]:
+    """The fake services of the app. Set data on them before `run_tui`."""
+    services = FakeServices()
+    yield services
+    services.release_all()
+
+
+@pytest.fixture
+def run_tui(fakes: FakeServices) -> RunTui:
+    """Run the app headless with the fakes: `async with run_tui() as (app, pilot): ...`."""
+
+    @asynccontextmanager
+    async def run(
+        *,
+        size: tuple[int, int] = (120, 40),
+        ascii_mode: bool = False,
+        theme: ThemeName = "dark",
+    ) -> AsyncIterator[tuple[YyamaApp, Pilot[None]]]:
+        app = YyamaApp(fakes.services(), ascii_mode=ascii_mode, theme=theme)
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause()
+            try:
+                yield app, pilot
+            finally:
+                # A blocked fake must not keep a worker thread alive after the app.
+                fakes.release_all()
+
+    return run
+
+
+async def wait_until(
+    pilot: Pilot[None], condition: Callable[[], bool], timeout: float = 5.0
+) -> None:
+    """Let the app run until `condition()` is true.
+
+    Raises:
+        AssertionError: The condition is still false after `timeout` seconds.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not condition():
+        if loop.time() > deadline:
+            raise AssertionError("The condition did not become true in time.")
+        await pilot.pause(0.02)

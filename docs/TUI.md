@@ -1,0 +1,186 @@
+# How to write a TUI screen
+
+This page is for the authors of the six tab screens (ROADMAP rows 11 to 15). Read `CLAUDE.md`
+(section TUI) and PRD section 5 first. The code is in `src/yyama/tui/`.
+
+## What you own
+
+Each screen author changes only these files:
+
+| File | Contents |
+|---|---|
+| `tui/screens/<tab>.py` | The screen class. Other screens and widgets of the tab can go here too. |
+| `tui/screens/<tab>.tcss` | The layout and colors of the screen. |
+| `tui/services/<feature>.py` | The protocol and the real adapter of your feature. |
+| `tests/tui/fakes/<feature>.py` | The fake of your feature. |
+| `tests/tui/test_<tab>.py` | Your tests. |
+
+Do not change `app.py`, `screens/base.py`, the shared widgets or another feature's files. If
+you need a change there, say so in your PR.
+
+## The structure
+
+- `YyamaApp` (`app.py`) has one Textual mode per tab. A mode keeps its screen while the user is
+  on another tab, so the state of your screen (a selection, a dialog, a chart history) stays
+  until the app quits.
+- `YyamaScreen` (`screens/base.py`) builds the frame: title, tab bar, transfer bar, footer. You
+  write only the body.
+- `AppContext` (`self.context`) holds the services, the transfers, the navigation and the
+  `ascii` option.
+
+## Write the screen
+
+```python
+class FilesScreen(YyamaScreen):
+    TAB_ID = "files"
+    CSS_PATH = "files.tcss"
+    HELP = "The GGUF files in the models folder. Select a file to see its details."
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("r", "rename", "Rename"),
+        Binding("d", "remove", "Remove"),
+    ]
+
+    def compose_body(self) -> ComposeResult:
+        yield Static("Files", classes="screen-title")
+        yield DataTable(id="files")
+        yield ActionBar("r", "d")
+
+    def on_mount(self) -> None:
+        self.load()
+```
+
+- Override `compose_body()`, never `compose()`.
+- `on_mount` of the base class runs too. You do not call it.
+- `HELP` is plain text. The `?` help shows it with the keys.
+
+## Keys
+
+Declare every action as a `Binding` with a description in `BINDINGS` of the screen. Then the
+footer, the `?` help, the command palette and the `ActionBar` show it. Do not repeat a key in
+another place.
+
+- `ActionBar("r", "d")` makes the buttons `[r] Rename  [d] Remove`. A click runs the same action
+  as the key.
+- To disable an action, implement `check_action(action, parameters)`: return `True` (enabled),
+  `None` (shown, disabled) or `False` (hidden). After the state changes, call
+  `self.refresh_bindings()`. The footer and the action bar follow.
+- Keys of the app: `1` to `6`, `]`, `[`, `?`, `q`, `Ctrl+X`, `Ctrl+P`. Do not use them on a
+  screen. `Tab` moves the focus; do not take it.
+- A letter key does not work while a text field has the focus. That is correct: the field gets
+  the letter.
+
+## Layout and color
+
+- Put all CSS in your `.tcss` file. Start every rule with your screen class name, for example
+  `FilesScreen DataTable { ... }`. Textual applies screen CSS to the whole app, and a test
+  (`test_every_rule_of_a_screen_css_file_starts_with_its_screen`) fails when a rule does not.
+- Use theme variables only (`$primary`, `$accent`, `$success`, `$warning`, `$error`,
+  `$text-muted`, `$panel`, `$surface`). Do not write a color in Python or in CSS.
+- Under 100 columns the screen has the class `-narrow`; from 100 columns, `-wide`. Stack the
+  panels with `FilesScreen.-narrow #panels { layout: vertical; }`.
+- Make the screen usable at 80 x 24.
+- Color is never the only sign of a state. Add a word and a symbol from `glyphs_for(self)`
+  (`running`, `stopped`, `external`, `ok`, `problem`).
+- ASCII mode (`yyama tui --ascii`): get characters from `glyphs_for(self)`, not as literals. A
+  border needs one more rule: `App.-ascii FilesScreen #details { border: ascii $primary; }`.
+
+## Services and workers
+
+Every service function blocks. Never call one in an event handler. Use `run_blocking`:
+
+```python
+def load(self) -> None:
+    self.run_blocking(self.services.files.list_files, self.show_files, group="load")
+
+
+def show_files(self, entries: list[ModelEntry]) -> None: ...
+```
+
+- `on_done` runs on the interface thread. Change widgets there.
+- A `YyamaError` is shown with `show_error` (message, then hint). Give `on_error=` to handle it
+  yourself.
+- `exclusive=True` (the default) cancels the older worker of the same group.
+- Another exception is a bug. It is not caught.
+
+To add a service function: add it to the protocol and to the real adapter in
+`services/<feature>.py`, and to the fake in `tests/tui/fakes/<feature>.py`. The adapter calls
+the plain function of the feature. Do not import a feature module in a screen.
+
+Strict pyright does not accept `self.app.<x>`, because Textual types it `App[Unknown]`. Use
+`app_of(self).<x>` (`yyama.tui.app_access`).
+
+## Messages and dialogs
+
+- Errors: `show_error(self, error)`. Information: `show_info(self, "Removed 'smol'.")`.
+  Warnings: `show_warning(...)`. These are in `widgets/notice.py`.
+- A question: `app_of(self).push_screen(ConfirmDialog("Remove 'smol'?", detail=...,
+  yes_label="Remove"), callback)`. The callback gets `True` or `False`. The focus starts on No.
+- A line of text: `TextInputDialog(title, value=..., validate=...)`. The callback gets the text,
+  or `None` for Escape. `validate` returns a problem as one sentence, or `None`.
+- Ask "in use" first (the `plan_...` service function), then ask the question, then delete.
+
+## Transfers (pulls and installs)
+
+A download must not belong to a screen. Start it on the transfer manager:
+
+```python
+job = TransferJob(
+    kind="pull",
+    label=alias,
+    title=f"Pull of '{alias}'",
+    run=lambda context: self.services.hub.pull(request, context),
+    describe_success=lambda result: f"Pulled '{result.model.alias}'.",
+    cancel_note="The partial file is kept. A new pull continues it.",
+)
+try:
+    self.transfers.start(job)
+except YyamaError as error:
+    show_error(self, error)
+```
+
+- One pull and one install can run at the same time; a second of the same kind is refused.
+- The transfer bar shows it on every tab, with a Cancel button. `Ctrl+X` cancels too.
+- `self.transfers.finished.subscribe(self, callback)` tells you when a transfer ended; read
+  your list again then. `self.transfers.changed` fires on each progress step.
+- `self.transfers.busy` is True while one runs. Settings must refuse a folder change then.
+
+## Send the user to another tab
+
+```python
+self.go_to("profiles", NewProfileTask(model=alias))
+```
+
+The target screen module defines the task dataclass; the sender imports it. Two exist now:
+`StartProfileTask` (Dashboard) and `NewProfileTask` (Profiles). The target screen overrides
+`on_task(task)` and checks the type with `isinstance`.
+
+## Shared widgets
+
+Use these. Do not copy them.
+
+| Widget | Use |
+|---|---|
+| `LineChart` | A line chart with axes. `set_series([ChartSeries("gen", ring.to_list())])`. |
+| `SparklinePanel` | Label, current value (`n/a` for None) and a one-line chart. |
+| `ActionBar` | Buttons for screen keys. |
+| `ConfirmDialog`, `TextInputDialog` | Modal questions. |
+| `show_error`, `show_info`, `show_warning` | Messages. |
+| `glyphs_for(node)` | Symbols and chart characters, Unicode or ASCII. |
+
+## Tests
+
+The fixtures are in `tests/tui/conftest.py`. `fakes` is a `FakeServices`; set its data before
+the app starts. `run_tui` runs the real app headless with the fakes.
+
+```python
+async def test_files_are_listed(run_tui: RunTui, fakes: FakeServices) -> None:
+    fakes.files.entries = [make_entry("smol")]
+    async with run_tui(size=(80, 24)) as (app, pilot):
+        await pilot.press("3")
+        await wait_until(pilot, lambda: len(app.screen.query_one(DataTable).rows) == 1)
+```
+
+- Use `wait_until(pilot, condition)` for work in a worker, not a fixed sleep.
+- Test at 80 x 24 and at 120 x 40. Test the main action and one error.
+- A fake records its `calls`. Set `error` on a fake to make its calls raise.
+- No network, no process, no real data folder.

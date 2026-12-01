@@ -1,0 +1,37 @@
+/* The frame of every tab screen. A screen keeps its own rules in its own .tcss file. */
+
+YyamaScreen {
+    layout: vertical;
+}
+
+YyamaScreen > .screen-body {
+    height: 1fr;
+    padding: 1 1 0 1;
+}
+
+YyamaScreen .screen-title {
+    height: 1;
+    text-style: bold;
+    color: $text-accent;
+    margin-bottom: 1;
+}
+
+YyamaScreen .screen-placeholder {
+    color: $text-muted;
+}
+
+/* --ascii: borders drawn with ASCII characters. A screen that uses a border adds a rule like
+   these for its own widgets. */
+App.-ascii ConfirmDialog > Vertical,
+App.-ascii TextInputDialog > Vertical,
+App.-ascii HelpScreen > Vertical {
+    border: ascii $primary;
+}
+
+App.-ascii Toast {
+    border-left: ascii $foreground;
+}
+
+App.-ascii FooterKey.-command-palette {
+    border-left: none;
+}

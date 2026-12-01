@@ -1,0 +1,194 @@
+import re
+from pathlib import Path
+
+import pytest
+from textual.widgets import Static
+
+from tests.tui.conftest import RunTui, wait_until
+from tests.tui.fakes import FakeServices
+from yyama.core.errors import YyamaError
+from yyama.tui.app import SCREENS, YyamaApp, read_start_theme
+from yyama.tui.screens.base import NARROW, WIDE, YyamaScreen
+from yyama.tui.screens.dashboard import DashboardScreen, StartProfileTask
+from yyama.tui.screens.help import HelpScreen
+from yyama.tui.tabs import TABS, TabId, TabSpec
+from yyama.tui.widgets.dialogs import ConfirmDialog
+from yyama.tui.widgets.tab_bar import TabLabel
+
+SCREENS_DIR = Path(__file__).parents[2] / "src" / "yyama" / "tui" / "screens"
+
+
+def body_text(app: YyamaApp) -> str:
+    return "\n".join(str(widget.render()) for widget in app.screen.query(".screen-body Static"))
+
+
+async def test_the_app_starts_on_the_dashboard_with_six_tabs(run_tui: RunTui) -> None:
+    async with run_tui() as (app, _):
+        assert isinstance(app.screen, DashboardScreen)
+        labels = [label.tab_id for label in app.screen.query(TabLabel)]
+        assert labels == [tab.id for tab in TABS]
+        assert "ROADMAP row 11" in body_text(app)
+
+
+@pytest.mark.parametrize("spec", TABS, ids=lambda spec: spec.id)
+async def test_every_tab_opens_by_its_number_key(run_tui: RunTui, spec: TabSpec) -> None:
+    async with run_tui() as (app, pilot):
+        await pilot.press(spec.key)
+        await pilot.pause()
+        assert app.current_mode == spec.id
+        assert type(app.screen) is SCREENS[spec.id]
+        active = app.screen.query_one("TabLabel.-active", TabLabel)
+        assert active.tab_id == spec.id
+        assert str(active.render()) == f"[{spec.key} {spec.title}]"
+
+
+@pytest.mark.parametrize("tab_id", [tab.id for tab in TABS])
+async def test_every_tab_opens_by_a_click(run_tui: RunTui, tab_id: TabId) -> None:
+    async with run_tui() as (app, pilot):
+        if tab_id == "dashboard":
+            await pilot.press("2")
+        await pilot.click(f"#tab-{tab_id}")
+        await pilot.pause()
+        assert app.current_mode == tab_id
+        assert type(app.screen) is SCREENS[tab_id]
+
+
+async def test_brackets_step_through_the_tabs_and_around(run_tui: RunTui) -> None:
+    async with run_tui() as (app, pilot):
+        await pilot.press("right_square_bracket")
+        assert app.current_mode == "hugging-face"
+        await pilot.press("left_square_bracket", "left_square_bracket")
+        assert app.current_mode == "settings"
+
+
+async def test_a_screen_keeps_its_state_across_tab_changes(run_tui: RunTui) -> None:
+    async with run_tui() as (app, pilot):
+        first = app.screen
+        await pilot.press("3", "1")
+        assert app.screen is first
+
+
+async def test_the_theme_switch_applies_at_once_and_is_stored(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    async with run_tui() as (app, pilot):
+        dark_background = app.theme_variables["background"]
+        await pilot.press("6")
+        await app.run_action("set_theme('light')")
+        await pilot.pause()
+        assert app.yyama_theme == "light"
+        assert app.theme == "textual-light"
+        assert app.theme_variables["background"] != dark_background
+        await wait_until(pilot, lambda: fakes.settings.stored_theme == "light")
+
+
+async def test_an_unknown_theme_is_refused(run_tui: RunTui, fakes: FakeServices) -> None:
+    async with run_tui() as (app, pilot):
+        await app.run_action("set_theme('blue')")
+        await pilot.pause()
+        assert app.yyama_theme == "dark"
+        assert ("set_theme", "blue") not in fakes.settings.calls
+
+
+async def test_the_app_starts_with_the_light_theme(run_tui: RunTui) -> None:
+    async with run_tui(theme="light") as (app, _):
+        assert app.theme == "textual-light"
+
+
+def test_a_broken_config_starts_dark_and_keeps_the_error(fakes: FakeServices) -> None:
+    fakes.settings.error = YyamaError("config.toml is not valid.")
+    theme, error = read_start_theme(fakes.services())
+    assert theme == "dark"
+    assert error is fakes.settings.error
+
+
+async def test_help_opens_with_the_question_mark_and_closes_with_escape(run_tui: RunTui) -> None:
+    async with run_tui() as (app, pilot):
+        await pilot.press("4", "question_mark")
+        assert isinstance(app.screen, HelpScreen)
+        text = "\n".join(str(widget.render()) for widget in app.screen.query(Static))
+        assert "Help: Profiles" in text
+        assert "Quit does not stop the servers" in text
+        await pilot.press("escape")
+        assert type(app.screen).__name__ == "ProfilesScreen"
+
+
+async def test_tab_keys_and_quit_do_nothing_while_a_dialog_is_open(run_tui: RunTui) -> None:
+    async with run_tui() as (app, pilot):
+        app.push_screen(ConfirmDialog("Remove?"))
+        await pilot.pause()
+        await pilot.press("3", "q", "question_mark")
+        assert isinstance(app.screen, ConfirmDialog)
+        assert app.current_mode == "dashboard"
+        assert app.is_running
+
+
+async def test_q_quits(run_tui: RunTui) -> None:
+    async with run_tui() as (app, pilot):
+        await pilot.press("q")
+        await pilot.pause()
+        assert app.return_code == 0
+
+
+async def test_the_layout_class_follows_the_width(run_tui: RunTui) -> None:
+    async with run_tui(size=(80, 24)) as (app, _):
+        assert app.screen.has_class(NARROW)
+        assert not app.screen.has_class(WIDE)
+    async with run_tui(size=(120, 40)) as (app, _):
+        assert app.screen.has_class(WIDE)
+
+
+async def test_ascii_mode_marks_the_app(run_tui: RunTui) -> None:
+    async with run_tui(ascii_mode=True) as (app, _):
+        assert app.has_class("-ascii")
+        assert app.context.ascii
+
+
+async def test_the_palette_lists_tabs_themes_and_screen_actions(run_tui: RunTui) -> None:
+    async with run_tui() as (app, _):
+        titles = [command.title for command in app.get_system_commands(app.screen)]
+        assert "Open Hugging Face" in titles
+        assert "Theme light" in titles
+        # Textual's picker lists themes that yyama does not store.
+        assert "Theme" not in titles
+        assert "Quit" in titles
+
+
+async def test_navigation_hands_a_task_to_the_target_screen(
+    run_tui: RunTui, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    received: list[object] = []
+    monkeypatch.setattr(DashboardScreen, "on_task", lambda self, task: received.append(task))
+    async with run_tui() as (app, pilot):
+        await pilot.press("4")
+        screen = app.screen
+        assert isinstance(screen, YyamaScreen)
+        screen.go_to("dashboard", StartProfileTask("fast"))
+        await pilot.pause()
+        assert app.current_mode == "dashboard"
+        assert received == [StartProfileTask("fast")]
+        # Asked again while the tab is open: the screen gets it at once.
+        app.navigation.go("dashboard", StartProfileTask("slow"))
+        await pilot.pause()
+        assert received == [StartProfileTask("fast"), StartProfileTask("slow")]
+
+
+@pytest.mark.parametrize("tcss", sorted(SCREENS_DIR.glob("*.tcss")), ids=lambda path: path.name)
+def test_every_rule_of_a_screen_css_file_starts_with_its_screen(tcss: Path) -> None:
+    # Textual applies screen CSS to the whole app; a rule without the screen name would
+    # change the other tabs too.
+    screen = next(cls for cls in SCREENS.values() if tcss.name == cls.CSS_PATH)
+    text = re.sub(r"/\*.*?\*/", "", tcss.read_text(encoding="utf-8"), flags=re.DOTALL)
+    depth = 0
+    selector = ""
+    for char in text:
+        if char == "{":
+            if depth == 0:
+                for part in selector.split(","):
+                    assert part.strip().startswith(screen.__name__), part.strip()
+                selector = ""
+            depth += 1
+        elif char == "}":
+            depth -= 1
+        elif depth == 0:
+            selector += char
