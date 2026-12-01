@@ -1,16 +1,18 @@
 """Settings for the TUI (PRD 4.7): the protocol and the real adapter.
 
-The Settings screen (ROADMAP row 15) owns this module. Add a function here, in the protocol and
-in the adapter, and in `tests/tui/fakes/settings.py`.
+The Settings screen owns this module.
 
 A change of `installs_dir` or `models_dir` applies at once: every other adapter reads the
 locations again for each operation. The Settings screen must refuse a folder change while a
 transfer runs (`TransferManager.busy`), because a download has its target path from its start.
 """
 
+import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from yyama import __version__
 from yyama.config.settings import (
     Setting,
     SettingChange,
@@ -20,11 +22,52 @@ from yyama.config.settings import (
     set_setting,
     unset_setting,
 )
+from yyama.core.paths import HOME_ENV_VAR, get_paths
 from yyama.core.schemas import DEFAULT_THEME, THEMES, ThemeName
+from yyama.core.store import list_profile_names, open_stores
+
+# A screen imports no feature module. These are the types and names it needs from the feature.
+__all__ = [
+    "RealSettings",
+    "Setting",
+    "SettingChange",
+    "SettingKey",
+    "SettingsService",
+    "SettingsSnapshot",
+]
+
+
+@dataclass(frozen=True)
+class SettingsSnapshot:
+    """Everything the Settings screen shows, read in one call.
+
+    Attributes:
+        settings: The six settings, in the order of `SETTING_KEYS`.
+        install_ids: The ids of the installs, for the `default_install` choice.
+        profile_names: The names of the profiles, for the `default_profile` choice.
+        home: The data folder.
+        home_env: The value of `YYAMA_HOME`, or None when it is not set.
+        version: The version of yyama.
+    """
+
+    settings: list[Setting]
+    install_ids: list[str]
+    profile_names: list[str]
+    home: Path
+    home_env: str | None
+    version: str
 
 
 class SettingsService(Protocol):
     """The settings of `config.toml`."""
+
+    def snapshot(self) -> SettingsSnapshot:
+        """Read the settings, the choices for the two defaults, and the read-only facts.
+
+        Raises:
+            YyamaError: `config.toml` or a record file is not valid.
+        """
+        ...
 
     def read_all(self) -> list[Setting]:
         """Read all settings.
@@ -77,6 +120,20 @@ class RealSettings:
             home: The data folder.
         """
         self._home = home
+
+    def snapshot(self) -> SettingsSnapshot:
+        """See `SettingsService.snapshot`."""
+        paths = get_paths(self._home)
+        installs = open_stores(paths).installs.read().installs
+        env = os.environ.get(HOME_ENV_VAR, "").strip()
+        return SettingsSnapshot(
+            settings=read_settings(self._home),
+            install_ids=[item.id for item in installs],
+            profile_names=list_profile_names(paths),
+            home=self._home,
+            home_env=env or None,
+            version=__version__,
+        )
 
     def read_all(self) -> list[Setting]:
         """See `SettingsService.read_all`."""
