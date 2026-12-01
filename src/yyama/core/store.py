@@ -20,7 +20,6 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import tomli_w
-from filelock import FileLock, Timeout
 from pydantic import BaseModel, ValidationError
 
 from yyama.core.errors import YyamaError
@@ -129,6 +128,10 @@ def _locked(path: Path, timeout: float) -> Generator[None]:
     if key in held:
         raise RuntimeError(f"update() of {path} was called inside an update() of the same file.")
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Imported here, not at the top: `filelock` takes about 20 ms to load, and a command that
+    # only reads (`list`, `ps`, `config get`) takes no lock.
+    from filelock import FileLock, Timeout
+
     # The OS releases this lock when the process ends, so a crashed command leaves no stale
     # lock behind. The lock file itself stays; that is normal for filelock.
     lock = FileLock(f"{path}.lock", timeout=timeout)

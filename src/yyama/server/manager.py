@@ -27,6 +27,7 @@ from yyama.core.store import (
 from yyama.files.records import get_model, missing_file_error
 from yyama.profiles.args import build_args
 from yyama.profiles.rules import ensure_model_profile
+from yyama.server.defaults import DEFAULT_READY_TIMEOUT
 from yyama.server.deps import ServerDeps
 from yyama.server.external import ExternalServer, list_external_servers
 from yyama.server.liveness import (
@@ -39,11 +40,6 @@ from yyama.server.logs import read_last_lines, rotate_log
 from yyama.server.network import ServerState, probe_health, server_url
 from yyama.server.spawn import SpawnedServer, SpawnRequest, server_env
 from yyama.server.stopping import KILL_WAIT_SECONDS, STOP_GRACE_SECONDS, end_process
-
-DEFAULT_READY_TIMEOUT = 600
-"""Seconds that `run` waits for the model load. A 60 GB model read from a hard disk at
-150 MB/s needs about 7 minutes. The wait ends at once when the process ends, and a timeout
-does not stop the server, so a long value costs nothing."""
 
 EARLY_EXIT_LOG_LINES = 30
 """Lines of the log that are shown when a server ends before it is ready."""

@@ -4,7 +4,7 @@ A command function parses, calls a function of `rules.py` and prints.
 """
 
 import re
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
@@ -22,27 +22,14 @@ from yyama.core.console import (
     print_table,
     warn,
 )
+from yyama.core.constants import DEFAULT_HOST
 from yyama.core.errors import YyamaError
 from yyama.core.flags import FLAGS, FlagValue, flag_name, parse_flag_assignment
 from yyama.core.paths import Paths, load_paths
-from yyama.core.schemas import DEFAULT_HOST, Profile
-from yyama.core.store import read_profile
-from yyama.profiles.args import preview_args
-from yyama.profiles.rules import (
-    KEEP,
-    Keep,
-    ProfileChanges,
-    create_profile,
-    delete_profile,
-    edit_profile,
-    get_default_profile,
-    list_profiles,
-    missing_file_warning,
-    parse_gpu_layers,
-    plan_delete,
-    rename_profile,
-    set_default_profile,
-)
+
+if TYPE_CHECKING:
+    from yyama.core.schemas import Profile
+    from yyama.profiles.rules import Keep
 
 _FLAG_NAMES = ", ".join(spec.name for spec in FLAGS)
 _DOUBLE_DASH = "yyama.profiles.double_dash"
@@ -86,8 +73,12 @@ def _quote(arg: str) -> str:
     return arg if re.fullmatch(r"[A-Za-z0-9_\-./:=<>,@+\\]+", arg) else f'"{arg}"'
 
 
-def _pick[T](value: T | None, clear: bool, option: str) -> T | Keep | None:
+def _pick[T](value: T | None, clear: bool, option: str) -> "T | Keep | None":
     """Turn an option and its `--no-<option>` twin into a `ProfileChanges` value."""
+    # The rules, the stores and Pydantic are imported in the functions, not at the top:
+    # `cli.py` imports this module for every command, also `--help`.
+    from yyama.profiles.rules import KEEP
+
     if clear and value is not None:
         raise YyamaError(f"--{option} and --no-{option} cannot be used together.")
     if clear:
@@ -100,6 +91,8 @@ def _flag_assignments(texts: list[str] | None) -> dict[str, FlagValue]:
 
 
 def _warn_missing_files(paths: Paths, aliases: list[str | None]) -> None:
+    from yyama.profiles.rules import missing_file_warning
+
     for alias in aliases:
         message = None if alias is None else missing_file_warning(paths, alias)
         if message is not None:
@@ -108,6 +101,8 @@ def _warn_missing_files(paths: Paths, aliases: list[str | None]) -> None:
 
 def list_(as_json: JsonOption = False) -> None:
     """List the profiles with status running or stopped. The default profile is marked."""
+    from yyama.profiles.rules import list_profiles
+
     result = list_profiles(load_paths())
     if as_json:
         print_json(
@@ -157,7 +152,7 @@ def list_(as_json: JsonOption = False) -> None:
         )
 
 
-def _describe(profile: Profile, is_default: bool, file: str) -> list[str]:
+def _describe(profile: "Profile", is_default: bool, file: str) -> list[str]:
     flags = " ".join(f"{name}={value}" for name, value in profile.flags.items())
 
     def optional(value: object) -> str:
@@ -184,6 +179,10 @@ def _describe(profile: Profile, is_default: bool, file: str) -> list[str]:
 
 def show(name: Annotated[str, typer.Argument(help="Profile name.")]) -> None:
     """Show one profile and the llama-server arguments it produces."""
+    from yyama.core.store import read_profile
+    from yyama.profiles.args import preview_args
+    from yyama.profiles.rules import get_default_profile
+
     paths = load_paths()
     profile = read_profile(paths, name)
     is_default = get_default_profile(paths) == profile.name
@@ -236,6 +235,8 @@ def create(
     ] = None,
 ) -> None:
     """Create a profile. Words after '--' go to llama-server unchanged."""
+    from yyama.profiles.rules import create_profile, parse_gpu_layers
+
     extra = _extra_args(ctx, words)
     paths = load_paths()
     created = create_profile(
@@ -317,6 +318,8 @@ def edit(
     ] = False,
 ) -> None:
     """Change a profile. A field that you do not name stays as it is."""
+    from yyama.profiles.rules import KEEP, ProfileChanges, edit_profile, parse_gpu_layers
+
     extra = _extra_args(ctx, words)
     layers = None if gpu_layers is None else parse_gpu_layers(gpu_layers)
     changes = ProfileChanges(
@@ -356,6 +359,8 @@ def rename(
     new_name: Annotated[str, typer.Argument(help="New profile name.")],
 ) -> None:
     """Rename a profile. The default profile setting follows the new name."""
+    from yyama.profiles.rules import rename_profile
+
     result = rename_profile(load_paths(), name, new_name)
     echo(f"Renamed profile '{name}' to '{result.profile.name}'.")
     if result.default_updated:
@@ -368,6 +373,8 @@ def rm(
     dry_run: DryRunOption = False,
 ) -> None:
     """Delete a profile. Asks for confirmation."""
+    from yyama.profiles.rules import delete_profile, plan_delete
+
     paths = load_paths()
     # Checked for a dry run too: it must show what the real run does.
     plan = plan_delete(paths, name)
@@ -388,6 +395,8 @@ def default(
     ] = None,
 ) -> None:
     """Set the default profile, or show it when no name is given."""
+    from yyama.profiles.rules import get_default_profile, set_default_profile
+
     paths = load_paths()
     if name is not None:
         set_default_profile(paths, name)

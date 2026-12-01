@@ -25,10 +25,10 @@ from yyama.metrics.types import GpuSample, HardwareSample
 from yyama.server import external as external_module
 from yyama.server import logs as logs_module
 from yyama.server import manager
-from yyama.server.commands import connection_lines as cli_connection_lines
-from yyama.server.commands import format_uptime as cli_format_uptime
-from yyama.server.commands import pruned_line
 from yyama.server.deps import ServerDeps
+from yyama.server.display import connection_lines as cli_connection_lines
+from yyama.server.display import format_uptime as cli_format_uptime
+from yyama.server.display import pruned_line
 from yyama.server.external import ExternalServer
 from yyama.server.liveness import live_servers
 from yyama.server.network import ServerState, openai_base_url

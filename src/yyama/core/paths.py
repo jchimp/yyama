@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from yyama.core.schemas import check_name
+from yyama.core.constants import check_name
 
 HOME_ENV_VAR = "YYAMA_HOME"
 DATA_FOLDER_NAME = ".yyama"

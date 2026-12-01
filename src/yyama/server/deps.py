@@ -8,14 +8,17 @@ import os
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-
-import httpx
+from typing import TYPE_CHECKING
 
 from yyama.core.clock import SYSTEM_CLOCK, Clock
 from yyama.server.liveness import default_processes
 from yyama.server.network import PortCheckFn, is_port_free, open_health_client
 from yyama.server.processes import ProcessTable
 from yyama.server.spawn import SpawnServerFn, spawn_detached
+
+if TYPE_CHECKING:
+    # For the type only: `network.py` imports `httpx` when a client is made.
+    import httpx
 
 
 def _environment() -> dict[str, str]:
@@ -39,7 +42,7 @@ class ServerDeps:
     processes: ProcessTable = field(default_factory=default_processes)
     spawn: SpawnServerFn = spawn_detached
     port_free: PortCheckFn = is_port_free
-    open_client: Callable[[], httpx.Client] = open_health_client
+    open_client: "Callable[[], httpx.Client]" = open_health_client
     clock: Clock = SYSTEM_CLOCK
     env: Mapping[str, str] = field(default_factory=_environment)
     platform: str = sys.platform

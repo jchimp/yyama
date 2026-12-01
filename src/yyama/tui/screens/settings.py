@@ -131,7 +131,6 @@ class SettingsScreen(YyamaScreen):
         self._shown: dict[SettingKey, str] = {}
         self._about_key: SettingKey | None = None
         self._loading = False
-        self._load_again = False
 
     # -- layout ---------------------------------------------------------------------------
 
@@ -186,7 +185,6 @@ class SettingsScreen(YyamaScreen):
 
     def on_mount(self) -> None:
         """Set the panel titles, and read the settings."""
-        self.set_class(self.context.ascii, "-ascii")
         for panel, title in (
             ("#folders-panel", "Folders"),
             ("#general-panel", "General"),
@@ -206,26 +204,21 @@ class SettingsScreen(YyamaScreen):
     def load(self) -> None:
         """Read the settings in a worker and show them.
 
-        One read runs at a time. A call during a read asks for one more read when it ends, so
-        the newest state always shows, and no worker is cancelled before it has started.
+        A newer call replaces a read that is in work: `run_blocking` drops the older one and
+        always runs the handlers of the newest, so the newest state shows and `_loading` is
+        always cleared. Textual sends the resume event twice when the tab first opens; the
+        second read replaces the first.
         """
-        if self._loading:
-            self._load_again = True
-            return
         self._loading = True
         self.run_blocking(
             self.services.settings.snapshot,
             self._loaded,
             on_error=self._load_failed,
             group="load",
-            exclusive=False,
         )
 
     def _end_load(self) -> None:
         self._loading = False
-        if self._load_again:
-            self._load_again = False
-            self.load()
 
     def _loaded(self, snapshot: SettingsSnapshot) -> None:
         self.show_snapshot(snapshot)

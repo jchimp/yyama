@@ -1,28 +1,31 @@
 """The `stats` command (PRD 4.6)."""
 
 import json
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
-from rich.live import Live
 
 from yyama.core.clock import SYSTEM_CLOCK, Clock
 from yyama.core.console import JsonOption, echo, make_console
 from yyama.core.paths import load_paths
-from yyama.metrics.hardware import shutdown_hardware
-from yyama.metrics.report import render_snapshot, snapshot_to_json
-from yyama.metrics.sampler import StatsSampler, StatsSnapshot, create_sampler
+
+if TYPE_CHECKING:
+    from yyama.metrics.sampler import StatsSampler, StatsSnapshot
 
 INTERVAL_SECONDS = 1.0
 """Time between two samples. A rate and the CPU use need two samples."""
 
 
-def make_sampler() -> StatsSampler:
+def make_sampler() -> "StatsSampler":
     """Make the sampler of the real machine. Tests replace this function."""
+    # The feature, Rich and the hardware libraries are imported in the functions, not at the
+    # top: `cli.py` imports this module for every command, also `--help`.
+    from yyama.metrics.sampler import create_sampler
+
     return create_sampler(load_paths())
 
 
-def take_snapshot(sampler: StatsSampler, clock: Clock) -> StatsSnapshot:
+def take_snapshot(sampler: "StatsSampler", clock: Clock) -> "StatsSnapshot":
     """Take two samples one second apart and return the second.
 
     The first sample has no CPU use and no rates, because both need a sample before (the
@@ -38,7 +41,7 @@ def take_snapshot(sampler: StatsSampler, clock: Clock) -> StatsSnapshot:
 
 
 def watch(
-    sampler: StatsSampler,
+    sampler: "StatsSampler",
     *,
     as_json: bool,
     clock: Clock,
@@ -52,6 +55,10 @@ def watch(
         clock: Used to wait.
         max_ticks: Stop after this many samples. None means until Ctrl+C. For tests.
     """
+    from rich.live import Live
+
+    from yyama.metrics.report import render_snapshot, snapshot_to_json
+
     count = 0
     try:
         if as_json:
@@ -83,6 +90,9 @@ def stats(
     The command takes about one second, because a rate needs two samples. A value that is
     not available shows as n/a.
     """
+    from yyama.metrics.hardware import shutdown_hardware
+    from yyama.metrics.report import render_snapshot, snapshot_to_json
+
     sampler = make_sampler()
     try:
         if watch_mode:
