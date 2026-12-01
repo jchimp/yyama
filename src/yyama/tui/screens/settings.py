@@ -1,26 +1,507 @@
-"""The Settings tab (PRD 5.1).
+"""The Settings tab (PRD 4.7, 5.1, 5.3): the six settings of `config.toml`.
 
-ROADMAP row 15 builds it: folders and theme.
+Each setting has one field. A text field is saved with Enter or Ctrl+S, a choice is saved when
+it changes, and Unset (Ctrl+R, or the button of the row) returns a setting to its default. The
+theme applies at once. Nothing here moves files: a folder change only points yyama at another
+folder.
 """
 
-from textual.app import ComposeResult
-from textual.widgets import Static
+from dataclasses import dataclass
+from typing import ClassVar, Literal
 
+from textual import events, on
+from textual.app import ComposeResult
+from textual.binding import Binding, BindingType
+from textual.containers import HorizontalGroup, Vertical, VerticalScroll
+from textual.content import Content
+from textual.dom import DOMNode
+from textual.widgets import Button, Input, Select, Static
+
+from yyama.core.errors import YyamaError
+from yyama.core.schemas import THEMES
 from yyama.tui.screens.base import YyamaScreen
+from yyama.tui.services.settings import Setting, SettingChange, SettingKey, SettingsSnapshot
+from yyama.tui.widgets.action_bar import ActionBar
+from yyama.tui.widgets.glyphs import glyphs_for
+from yyama.tui.widgets.notice import show_error, show_info, show_warning
+
+NOT_SET = ""
+"""The value of the "(not set)" choice. An install id or a profile name is never empty."""
+
+type RowKind = Literal["folder", "text", "theme", "choice"]
+
+
+@dataclass(frozen=True)
+class _Row:
+    """One setting on the screen."""
+
+    key: SettingKey
+    label: str
+    kind: RowKind
+    about: str
+
+
+ROWS: tuple[_Row, ...] = (
+    _Row(
+        "installs_dir",
+        "Installs folder",
+        "folder",
+        "The folder of the llama.cpp installs. The default is bin/ in the data folder.",
+    ),
+    _Row(
+        "models_dir",
+        "Models folder",
+        "folder",
+        "The folder of the GGUF files. Pulls go here, and the Files tab reads from here. "
+        "The default is models/ in the data folder.",
+    ),
+    _Row(
+        "theme",
+        "Theme",
+        "theme",
+        "dark or light. The change applies at once and is stored in config.toml.",
+    ),
+    _Row(
+        "default_install",
+        "Default install",
+        "choice",
+        "The llama.cpp install that profiles use when they name none. The llama.cpp tab sets "
+        "it too.",
+    ),
+    _Row(
+        "default_profile",
+        "Default profile",
+        "choice",
+        "The profile that `yyama run` starts when you name none.",
+    ),
+    _Row(
+        "port_range_start",
+        "First port",
+        "text",
+        "The first port tried for a server whose profile has no fixed port. A whole number "
+        "from 1 to 65535. The default is 8080.",
+    ),
+)
+
+_FOLDER_NOTE = (
+    "A folder change moves nothing. Copy the files yourself, with the same subfolders, and "
+    "the records find them again. A running download blocks a change."
+)
+
+_RECORD_KIND = {"installs_dir": "install", "models_dir": "model"}
+
+
+class ChoiceSelect(Select[str]):
+    """A choice field of the Settings screen."""
+
+
+def _row_of(widget_id: str | None) -> _Row | None:
+    """Return the row whose field or button has this widget id."""
+    if widget_id is None:
+        return None
+    for row in ROWS:
+        if widget_id in (f"field-{row.key}", f"unset-{row.key}"):
+            return row
+    return None
 
 
 class SettingsScreen(YyamaScreen):
-    """The Settings tab. Until ROADMAP row 15, it shows its title and the row that builds it."""
+    """The Settings tab: folders, theme, defaults, port, and the facts about this install."""
 
     TAB_ID = "settings"
     CSS_PATH = "settings.tcss"
-    HELP = "The settings: the installs and models folders, and the theme."
+    HELP = (
+        "The six settings of config.toml. Type a folder or a port and press Enter (or Ctrl+S) "
+        "to save it; the rules of `yyama config set` apply, and a refusal says why. A choice "
+        "is saved when you change it, and the theme applies at once. Unset (Ctrl+R, or the "
+        "button of the row) returns the focused setting to its default. Tab moves to the next "
+        "field. A folder change moves no files, and is refused while a download runs."
+    )
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("ctrl+s", "save", "Save"),
+        Binding("ctrl+r", "unset", "Unset"),
+    ]
+
+    def __init__(self) -> None:
+        """Make the screen."""
+        super().__init__()
+        self._current: dict[SettingKey, Setting] = {}
+        self._snapshot: SettingsSnapshot | None = None
+        self._dirty: set[SettingKey] = set()
+        self._shown: dict[SettingKey, str] = {}
+        self._about_key: SettingKey | None = None
+        self._loading = False
+        self._load_again = False
+
+    # -- layout ---------------------------------------------------------------------------
 
     def compose_body(self) -> ComposeResult:
-        """Make the title and the note of the row that builds the screen."""
+        """Make the panels with one row per setting, the status line and the action bar."""
         yield Static("Settings", classes="screen-title", markup=False)
-        yield Static(
-            "ROADMAP row 15 builds this screen: folders and theme.",
-            classes="screen-placeholder",
-            markup=False,
+        with VerticalScroll(id="columns"):
+            with Vertical(id="left"):
+                with Vertical(id="folders-panel", classes="panel"):
+                    yield from self._row_widgets(ROWS[0])
+                    yield from self._row_widgets(ROWS[1])
+                    yield Static(_FOLDER_NOTE, id="folder-note", markup=False)
+                with Vertical(id="general-panel", classes="panel"):
+                    for row in ROWS[2:]:
+                        yield from self._row_widgets(row)
+            with Vertical(id="right"):
+                with Vertical(id="about-panel", classes="panel"):
+                    yield Static("", id="about-setting", markup=False)
+                with Vertical(id="installation-panel", classes="panel"):
+                    yield Static("", id="installation", markup=False)
+        yield Static("", id="status", markup=False)
+        yield ActionBar("ctrl+s", "ctrl+r")
+
+    def _row_widgets(self, row: _Row) -> ComposeResult:
+        with HorizontalGroup(classes="setting-row"):
+            yield Static(row.label, classes="setting-label", markup=False)
+            if row.kind == "theme":
+                yield ChoiceSelect(
+                    [(name, name) for name in THEMES],
+                    id=f"field-{row.key}",
+                    allow_blank=False,
+                    value="dark",
+                    compact=True,
+                )
+            elif row.kind == "choice":
+                yield ChoiceSelect(
+                    [("(not set)", NOT_SET)],
+                    id=f"field-{row.key}",
+                    allow_blank=False,
+                    compact=True,
+                )
+            else:
+                yield Input(id=f"field-{row.key}", compact=True)
+            yield Static("", id=f"status-{row.key}", classes="setting-status", markup=False)
+            yield Button(
+                Content("Unset"),
+                id=f"unset-{row.key}",
+                classes="setting-unset",
+                compact=True,
+                disabled=True,
+            )
+
+    def on_mount(self) -> None:
+        """Set the panel titles, and read the settings."""
+        self.set_class(self.context.ascii, "-ascii")
+        for panel, title in (
+            ("#folders-panel", "Folders"),
+            ("#general-panel", "General"),
+            ("#about-panel", "About this setting"),
+            ("#installation-panel", "This installation"),
+        ):
+            self.query_one(panel).border_title = title
+        # The first read is in `on_screen_resume`, which runs when the tab is first shown.
+
+    def on_screen_resume(self) -> None:
+        """Read the settings again: the palette or the llama.cpp tab can have changed them."""
+        super().on_screen_resume()
+        self.load()
+
+    # -- data -----------------------------------------------------------------------------
+
+    def load(self) -> None:
+        """Read the settings in a worker and show them.
+
+        One read runs at a time. A call during a read asks for one more read when it ends, so
+        the newest state always shows, and no worker is cancelled before it has started.
+        """
+        if self._loading:
+            self._load_again = True
+            return
+        self._loading = True
+        self.run_blocking(
+            self.services.settings.snapshot,
+            self._loaded,
+            on_error=self._load_failed,
+            group="load",
+            exclusive=False,
         )
+
+    def _end_load(self) -> None:
+        self._loading = False
+        if self._load_again:
+            self._load_again = False
+            self.load()
+
+    def _loaded(self, snapshot: SettingsSnapshot) -> None:
+        self.show_snapshot(snapshot)
+        self._end_load()
+
+    def _load_failed(self, error: YyamaError) -> None:
+        show_error(self, error)
+        self._end_load()
+
+    def show_snapshot(self, snapshot: SettingsSnapshot) -> None:
+        """Show the settings. A field that the user has changed and not saved keeps its text.
+
+        Args:
+            snapshot: What the screen shows.
+        """
+        self._snapshot = snapshot
+        self._current = {item.key: item for item in snapshot.settings}
+        for row in ROWS:
+            self._show_row(row)
+        env = snapshot.home_env or "(not set)"
+        self.query_one("#installation", Static).update(
+            f"Data folder: {snapshot.home}\nYYAMA_HOME:  {env}\nVersion:     {snapshot.version}"
+        )
+        self._show_about()
+        self.refresh_bindings()
+
+    def _choices(self, row: _Row, current: Setting) -> list[tuple[str, str]]:
+        snapshot = self._snapshot
+        if snapshot is None:
+            return [("(not set)", NOT_SET)]
+        names = snapshot.install_ids if row.key == "default_install" else snapshot.profile_names
+        options = [("(not set)", NOT_SET), *((name, name) for name in names)]
+        if current.value is not None and current.value not in names:
+            # The setting names something that is gone. Show it, so the screen does not lie.
+            options.append((f"{current.value} (missing)", current.value))
+        return options
+
+    def _show_row(self, row: _Row) -> None:
+        setting = self._current.get(row.key)
+        if setting is None:
+            return
+        field = self.query_one(f"#field-{row.key}")
+        if isinstance(field, Input):
+            # `_dirty` is set when the `Changed` message is handled, which can be after this
+            # read ends. The text that this screen last put in is the safer proof of an edit.
+            edited = field.value != self._shown.get(row.key, field.value)
+            if row.key not in self._dirty and not edited:
+                with self.prevent(Input.Changed):
+                    field.value = setting.value or ""
+                self._shown[row.key] = field.value
+        elif isinstance(field, ChoiceSelect):
+            # A programmatic change is not a choice of the user, so it must not save.
+            with self.prevent(Select.Changed):
+                if row.kind == "theme":
+                    field.value = setting.value or "dark"
+                else:
+                    field.set_options(self._choices(row, setting))
+                    field.value = setting.value or NOT_SET
+        marks_default = row.kind in ("folder", "text", "theme")
+        self.query_one(f"#status-{row.key}", Static).update(
+            "(default)" if marks_default and setting.is_default else ""
+        )
+        self.query_one(f"#unset-{row.key}", Button).disabled = setting.is_default
+
+    # -- focus ----------------------------------------------------------------------------
+
+    def _focused_row(self) -> _Row | None:
+        node: DOMNode | None = self.focused
+        while node is not None:
+            row = _row_of(node.id)
+            if row is not None:
+                return row
+            node = node.parent
+        return None
+
+    def on_descendant_focus(self, event: events.DescendantFocus) -> None:
+        """Show the text of the focused setting, and update the keys.
+
+        Args:
+            event: The focus event.
+        """
+        row = _row_of(event.widget.id)
+        if row is not None:
+            self._about_key = row.key
+            self._show_about()
+        self.refresh_bindings()
+
+    def _show_about(self) -> None:
+        row = next((item for item in ROWS if item.key == self._about_key), ROWS[0])
+        setting = self._current.get(row.key)
+        if setting is None:
+            return
+        value = setting.value if setting.value is not None else "(not set)"
+        mark = "  (default)" if setting.is_default and setting.value is not None else ""
+        self.query_one("#about-setting", Static).update(
+            f"{row.label}\n{row.about}\n\nNow: {value}{mark}"
+        )
+
+    # -- actions --------------------------------------------------------------------------
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """Enable Save and Unset only while a setting field has the focus.
+
+        Args:
+            action: The action name.
+            parameters: The action parameters.
+        """
+        row = self._focused_row()
+        match action:
+            case "save":
+                return None if row is None else True
+            case "unset":
+                setting = None if row is None else self._current.get(row.key)
+                return None if setting is None or setting.is_default else True
+            case _:
+                return True
+
+    async def action_save(self) -> None:
+        """Save the setting that has the focus."""
+        row = self._focused_row()
+        if row is not None:
+            await self._save(row)
+
+    async def action_unset(self) -> None:
+        """Return the setting that has the focus to its default."""
+        row = self._focused_row()
+        if row is not None:
+            self._unset(row)
+
+    @on(Input.Changed)
+    def _input_changed(self, event: Input.Changed) -> None:
+        row = _row_of(event.input.id)
+        if row is None:
+            return
+        saved = self._current.get(row.key)
+        if saved is None:
+            # The field has just been made, before the first read: nothing to compare with.
+            return
+        if event.value == (saved.value or ""):
+            self._dirty.discard(row.key)
+        else:
+            self._dirty.add(row.key)
+
+    @on(Input.Submitted)
+    async def _input_submitted(self, event: Input.Submitted) -> None:
+        row = _row_of(event.input.id)
+        if row is not None:
+            await self._save(row)
+
+    @on(Select.Changed)
+    async def _select_changed(self, event: Select.Changed) -> None:
+        row = _row_of(event.select.id)
+        saved = None if row is None else self._current.get(row.key)
+        if row is None or saved is None or not isinstance(event.value, str):
+            return
+        # A select posts `Changed` when it is made, and the message can arrive after the first
+        # read has put the stored value in. Only a value that the select still shows, and that
+        # differs from the stored one, is a choice of the user. Saving anything else could
+        # unset a setting or reset the theme by itself.
+        if event.value != event.select.value or event.value == (saved.value or NOT_SET):
+            return
+        await self._save(row)
+
+    @on(Button.Pressed, ".setting-unset")
+    def _unset_pressed(self, event: Button.Pressed) -> None:
+        row = _row_of(event.button.id)
+        if row is not None:
+            self._unset(row)
+
+    # -- saving ---------------------------------------------------------------------------
+
+    def _typed(self, row: _Row) -> str:
+        field = self.query_one(f"#field-{row.key}")
+        if isinstance(field, Input):
+            return field.value.strip()
+        if isinstance(field, ChoiceSelect):
+            value = field.value
+            return value if isinstance(value, str) else NOT_SET
+        return ""
+
+    def _refuse_during_transfer(self, row: _Row) -> bool:
+        """Refuse a folder change while a download runs: its target path is fixed at its start."""
+        if row.kind != "folder" or not self.transfers.busy:
+            return False
+        self._refused(
+            row,
+            YyamaError(
+                "A download runs, so the folder cannot change now.",
+                "Wait until it has ended, or cancel it with Ctrl+X.",
+            ),
+        )
+        return True
+
+    async def _save(self, row: _Row) -> None:
+        value = self._typed(row)
+        if row.kind == "theme":
+            await self._apply_theme(row, value)
+            return
+        if row.kind == "choice" and value == NOT_SET:
+            self._unset(row)
+            return
+        if self._refuse_during_transfer(row):
+            return
+        if value == "":
+            hint = "Use Unset to return to the default."
+            self._refused(row, YyamaError(f"Type a value for '{row.label}'.", hint))
+            return
+        settings = self.services.settings
+        self.run_blocking(
+            lambda: settings.set(row.key, value),
+            lambda change: self._saved(row, change),
+            on_error=lambda error: self._refused(row, error),
+            group=f"save-{row.key}",
+        )
+
+    def _unset(self, row: _Row) -> None:
+        if self._refuse_during_transfer(row):
+            return
+        settings = self.services.settings
+        self.run_blocking(
+            lambda: settings.unset(row.key),
+            lambda change: self._saved(row, change),
+            on_error=lambda error: self._refused(row, error),
+            group=f"save-{row.key}",
+        )
+
+    async def _apply_theme(self, row: _Row, name: str) -> None:
+        # The app applies the theme at once and stores it. The row follows without a read.
+        await self.run_action(f"app.set_theme('{name}')")
+        self._current[row.key] = Setting(row.key, name, False)
+        self._show_row(row)
+        self._show_about()
+        self.refresh_bindings()
+        self._say("ok", f"Theme: {name}. It applies at once and is stored.")
+
+    def _saved(self, row: _Row, change: SettingChange) -> None:
+        self._dirty.discard(row.key)
+        self._shown.pop(row.key, None)
+        self._current[row.key] = change.setting
+        self._show_row(row)
+        self._show_about()
+        self.refresh_bindings()
+        setting = change.setting
+        value = setting.value if setting.value is not None else "(not set)"
+        mark = " (default)" if setting.is_default and setting.value is not None else ""
+        if row.kind != "folder":
+            text = f"{row.label}: {value}{mark}."
+            self._say("ok", text)
+            show_info(self, text)
+            return
+        text = f"{row.label}: {value}{mark}. No files were moved."
+        warning: str | None = None
+        if change.missing > 0:
+            warning = (
+                f"{change.missing} of {change.total} {_RECORD_KIND[row.key]} records point to "
+                f"a file or folder that is not in {value}. Copy the files there with the same "
+                "subfolders, or set the folder back."
+            )
+        self._say("ok", text, warning)
+        show_info(self, text)
+        if warning is not None:
+            show_warning(self, warning)
+
+    def _refused(self, row: _Row, error: YyamaError) -> None:
+        hint = "" if error.hint is None else f" {error.hint}"
+        self._say("problem", f"Not saved. {row.label}: {error.message}{hint}")
+        show_error(self, error)
+        # A choice goes back to what is stored. A typed text stays, so a typo is not lost.
+        if row.kind in ("theme", "choice"):
+            self._show_row(row)
+
+    def _say(self, kind: Literal["ok", "problem"], text: str, warning: str | None = None) -> None:
+        glyphs = glyphs_for(self)
+        word = "Saved" if kind == "ok" else "Error"
+        symbol = glyphs.ok if kind == "ok" else glyphs.problem
+        lines = [f"{symbol} {word}: {text}"]
+        if warning is not None:
+            lines.append(f"{glyphs.problem} Warning: {warning}")
+        self.query_one("#status", Static).update("\n".join(lines))

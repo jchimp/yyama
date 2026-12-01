@@ -1,14 +1,16 @@
 """llama.cpp installs for the TUI (PRD 4.1): the protocol and the real adapter.
 
-The llama.cpp screen (ROADMAP row 15) owns this module. Add a function here, in the protocol
-and in the adapter, and in `tests/tui/fakes/installs.py`.
+The llama.cpp screen owns this module.
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from yyama.core.http import create_client
-from yyama.core.schemas import Backend, Install
+from yyama.core.schemas import Backend, Install, RunningServer
+from yyama.installer.assets import available_backends
+from yyama.installer.github import resolve_release
 from yyama.installer.install import (
     InstallList,
     InstallResult,
@@ -19,6 +21,8 @@ from yyama.installer.install import (
     remove_install,
     set_default_install,
 )
+from yyama.installer.target import NvidiaInfo, choose_backend, detect_target, probe_nvidia
+from yyama.server.liveness import live_servers
 from yyama.tui.services.common import PathsSource
 from yyama.tui.transfers import TransferContext, TransferProgress
 
@@ -45,14 +49,93 @@ class InstallRequest:
     force: bool = False
 
 
+@dataclass(frozen=True)
+class InstallRow:
+    """One install as the llama.cpp screen shows it.
+
+    Attributes:
+        install: The record.
+        folder: The folder of the install.
+        server: The path of its `llama-server` program.
+        folder_exists: False when the folder is gone and only the record is left.
+        is_default: True when it is the default install.
+        used_by: The live servers that run from it.
+    """
+
+    install: Install
+    folder: Path
+    server: Path
+    folder_exists: bool
+    is_default: bool
+    used_by: tuple[RunningServer, ...]
+
+
+@dataclass(frozen=True)
+class InstallsOverview:
+    """The installs with what the screen needs to show them.
+
+    Attributes:
+        rows: The installs, oldest first.
+        default_install: The id of the default install, or None.
+        installs_dir: The folder of all installs.
+    """
+
+    rows: list[InstallRow]
+    default_install: str | None
+    installs_dir: Path
+
+
+@dataclass(frozen=True)
+class ReleaseInfo:
+    """A release that is looked up before an install, and the builds it has for this machine.
+
+    Attributes:
+        tag: The tag of the release that has the binaries.
+        pointed_from: The tag of the stable release that pointed to it, or None.
+        detected: The backend that the detection chooses.
+        reason: One sentence that says why.
+        backends: The backends that the release has a build of for this machine.
+        installed: The ids of the installs that exist now.
+    """
+
+    tag: str
+    pointed_from: str | None
+    detected: Backend
+    reason: str
+    backends: tuple[Backend, ...]
+    installed: tuple[str, ...]
+
+
 class InstallsService(Protocol):
-    """llama.cpp installs: list, install, default, remove."""
+    """llama.cpp installs: list, look up a release, install, default, remove."""
 
     def list_installs(self) -> InstallList:
         """List the installs, oldest first, and the default.
 
         Raises:
             YyamaError: A record file is not valid.
+        """
+        ...
+
+    def overview(self) -> InstallsOverview:
+        """List the installs with their folders and the live servers that use each.
+
+        Raises:
+            YyamaError: A record file is not valid.
+        """
+        ...
+
+    def lookup_release(self, tag: str | None, context: TransferContext) -> ReleaseInfo:
+        """Find a release and the backend for this machine. Run it as a transfer job.
+
+        Args:
+            tag: The release tag, or None for the newest release.
+            context: The transfer context, for the cancel flag.
+
+        Raises:
+            YyamaError: The release does not exist, GitHub cannot be reached, or the system
+                is not supported.
+            TransferCancelledError: The transfer was cancelled.
         """
         ...
 
@@ -106,6 +189,45 @@ class RealInstalls:
         """See `InstallsService.list_installs`."""
         return list_installs(self._paths())
 
+    def overview(self) -> InstallsOverview:
+        """See `InstallsService.overview`."""
+        paths = self._paths()
+        listing = list_installs(paths)
+        servers = live_servers(paths)
+        rows: list[InstallRow] = []
+        for install in listing.installs:
+            folder = paths.install_dir(install.id)
+            rows.append(
+                InstallRow(
+                    install=install,
+                    folder=folder,
+                    server=paths.install_path(install.id, install.server_path),
+                    folder_exists=folder.is_dir(),
+                    is_default=install.id == listing.default_install,
+                    used_by=tuple(item for item in servers if item.install == install.id),
+                )
+            )
+        return InstallsOverview(rows, listing.default_install, paths.installs_dir)
+
+    def lookup_release(self, tag: str | None, context: TransferContext) -> ReleaseInfo:
+        """See `InstallsService.lookup_release`."""
+        target = detect_target()
+        with create_client() as client:
+            resolved = resolve_release(client, tag)
+        context.check_cancel()
+        available = available_backends(resolved.release.assets, target)
+        nvidia = NvidiaInfo(present=False) if target.os == "macos" else probe_nvidia()
+        choice = choose_backend(target, nvidia, available)
+        installed = tuple(item.id for item in list_installs(self._paths()).installs)
+        return ReleaseInfo(
+            tag=resolved.release.tag_name,
+            pointed_from=resolved.pointed_from,
+            detected=choice.backend,
+            reason=choice.reason,
+            backends=tuple(available),
+            installed=installed,
+        )
+
     def install(self, request: InstallRequest, context: TransferContext) -> InstallResult:
         """See `InstallsService.install`."""
 
@@ -137,8 +259,14 @@ class RealInstalls:
 
     def plan_removal(self, install_id: str) -> RemoveResult:
         """See `InstallsService.plan_removal`."""
-        return remove_install(self._paths(), install_id, dry_run=True)
+        paths = self._paths()
+        return remove_install(
+            paths, install_id, dry_run=True, running_servers=lambda: live_servers(paths)
+        )
 
     def remove(self, install_id: str) -> RemoveResult:
         """See `InstallsService.remove`."""
-        return remove_install(self._paths(), install_id)
+        paths = self._paths()
+        # `live_servers` and not a plain read of `state.json`: the record of a crashed server
+        # must not block a removal.
+        return remove_install(paths, install_id, running_servers=lambda: live_servers(paths))

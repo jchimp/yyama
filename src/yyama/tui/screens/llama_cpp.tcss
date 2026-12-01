@@ -1,3 +1,85 @@
-/* Styles of the llama.cpp tab. ROADMAP row 15 fills this file.
-   Start every rule with LlamaCppScreen: Textual applies screen CSS to the whole app.
-   LlamaCppScreen.-narrow (under 100 columns) and LlamaCppScreen.-wide select the layout. */
+/* Styles of the llama.cpp tab.
+   Every rule starts with LlamaCppScreen: Textual applies screen CSS to the whole app.
+   LlamaCppScreen.-narrow (under 100 columns) stacks the panels, .-wide puts them side by
+   side. LlamaCppScreen.-ascii (set by the screen) draws the borders with ASCII characters. */
+
+LlamaCppScreen #panels {
+    height: 1fr;
+    layout: vertical;
+}
+
+LlamaCppScreen.-wide #panels {
+    layout: horizontal;
+}
+
+LlamaCppScreen .panel {
+    border: round $primary;
+    border-title-color: $text-accent;
+    border-title-style: bold;
+    padding: 0 1;
+    height: auto;
+}
+
+LlamaCppScreen.-ascii .panel {
+    border: ascii $primary;
+}
+
+LlamaCppScreen #installs-panel {
+    height: 1fr;
+    min-height: 5;
+    width: 1fr;
+}
+
+LlamaCppScreen.-wide #installs-panel {
+    width: 2fr;
+}
+
+LlamaCppScreen #installs {
+    height: 1fr;
+    border: none;
+    background: transparent;
+}
+
+LlamaCppScreen #empty {
+    height: auto;
+    padding: 1 2;
+}
+
+LlamaCppScreen #empty Button {
+    margin-top: 1;
+}
+
+LlamaCppScreen #side {
+    height: auto;
+    width: 1fr;
+}
+
+LlamaCppScreen.-wide #side {
+    height: 1fr;
+}
+
+LlamaCppScreen #details,
+LlamaCppScreen #details-stacked {
+    height: auto;
+}
+
+LlamaCppScreen.-wide #details {
+    display: none;
+}
+
+LlamaCppScreen.-narrow #details-stacked {
+    display: none;
+}
+
+LlamaCppScreen #progress-head {
+    height: auto;
+}
+
+LlamaCppScreen #progress-bar {
+    height: 1;
+    color: $success;
+}
+
+LlamaCppScreen ActionBar {
+    margin-top: 1;
+}

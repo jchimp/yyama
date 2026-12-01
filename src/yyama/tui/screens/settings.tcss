@@ -1,3 +1,77 @@
-/* Styles of the Settings tab. ROADMAP row 15 fills this file.
-   Start every rule with SettingsScreen: Textual applies screen CSS to the whole app.
-   SettingsScreen.-narrow (under 100 columns) and SettingsScreen.-wide select the layout. */
+/* Styles of the Settings tab.
+   Every rule starts with SettingsScreen: Textual applies screen CSS to the whole app.
+   SettingsScreen.-narrow (under 100 columns) stacks the columns, .-wide puts them side by
+   side. SettingsScreen.-ascii (set by the screen) draws the borders with ASCII characters. */
+
+SettingsScreen #columns {
+    height: 1fr;
+    layout: vertical;
+}
+
+SettingsScreen.-wide #columns {
+    layout: horizontal;
+}
+
+SettingsScreen #left,
+SettingsScreen #right {
+    height: auto;
+    width: 1fr;
+}
+
+SettingsScreen.-wide #left {
+    width: 2fr;
+}
+
+SettingsScreen .panel {
+    border: round $primary;
+    border-title-color: $text-accent;
+    border-title-style: bold;
+    padding: 0 1;
+    height: auto;
+}
+
+SettingsScreen.-ascii .panel {
+    border: ascii $primary;
+}
+
+SettingsScreen .setting-row {
+    height: 1;
+}
+
+SettingsScreen .setting-label {
+    width: 17;
+}
+
+SettingsScreen .setting-row > Input,
+SettingsScreen .setting-row > Select {
+    width: 1fr;
+}
+
+SettingsScreen .setting-status {
+    width: 11;
+    padding-left: 1;
+    color: $text-muted;
+}
+
+SettingsScreen .setting-unset {
+    min-width: 0;
+}
+
+SettingsScreen #folder-note {
+    color: $text-muted;
+    margin-top: 1;
+}
+
+SettingsScreen #about-setting,
+SettingsScreen #installation {
+    height: auto;
+}
+
+SettingsScreen #status {
+    height: auto;
+    min-height: 1;
+}
+
+SettingsScreen ActionBar {
+    margin-top: 1;
+}
