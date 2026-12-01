@@ -252,7 +252,8 @@ async def test_the_footer_fits_in_80_columns_on_every_tab(
         if transfer:
             app.transfers.start(TransferJob("pull", "x", "Pull of 'x'", job, str, ""))
         await wait_until(pilot, lambda: footer_ready(app, expected))
-        await pilot.pause()
+        # No await from here: a bindings refresh recomposes the footer, and its new keys have
+        # no place until the next layout.
         footer = app.screen.query_one(Footer)
         keys = footer_keys(app)
         line = footer_line(footer)
