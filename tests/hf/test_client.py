@@ -235,10 +235,26 @@ def test_a_resumed_file_with_a_wrong_checksum_is_deleted(
     assert find_partials(destination) == []
 
 
-def test_a_fresh_download_is_not_hashed(library: FakeLibrary, tmp_path: Path) -> None:
+def test_a_fresh_file_with_a_wrong_checksum_is_deleted(
+    library: FakeLibrary, tmp_path: Path
+) -> None:
+    destination = tmp_path / "f.gguf"
+    # The right size and the wrong bytes: only the checksum can see it.
     library.content = b"\x01" * len(CONTENT)
 
-    _download(tmp_path / "f.gguf")
+    with pytest.raises(YyamaError, match="checksum"):
+        _download(destination)
+
+    assert not destination.exists()
+    assert find_partials(destination) == []
+
+
+def test_a_file_without_a_digest_is_checked_by_size_only(
+    library: FakeLibrary, tmp_path: Path
+) -> None:
+    library.content = b"\x01" * len(CONTENT)
+
+    _download(tmp_path / "f.gguf", file=_file(sha=None))
 
     assert (tmp_path / "f.gguf").read_bytes() == library.content
 

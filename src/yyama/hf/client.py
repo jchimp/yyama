@@ -244,12 +244,14 @@ class HfHubClient:
                 f"{expected} bytes.",
                 "The partial download is kept. Run the same command again to continue.",
             )
-        # The one case where bytes of two runs make one file: check them.
-        if resumed > 0 and file.sha256 is not None and _sha256_of(partial, cancel) != file.sha256:
+        # Every download is checked, not only a resumed one: a damaged model file gives errors
+        # in llama-server that are hard to trace back to the download. The Hub gives no digest
+        # for some files (a gated repository without a token), and then the size is the check.
+        if file.sha256 is not None and _sha256_of(partial, cancel) != file.sha256:
             partial.unlink()
             raise YyamaError(
-                f"The checksum of {file.path} is wrong after a resumed download.",
-                "The partial file was deleted. Run the same command again.",
+                f"The checksum of {file.path} is wrong.",
+                "The downloaded file was deleted. Run the same command again.",
             )
         on_progress(expected, expected)
         # Atomic: the final name exists only for a complete file.
