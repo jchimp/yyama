@@ -143,6 +143,8 @@ class DashboardScreen(YyamaScreen):
     """Lines of an existing log that the log panel reads first."""
     LOG_MAX_LINES: ClassVar[int] = 2000
     """Lines that the log panel keeps. `yyama logs` reads the whole file."""
+    LOG_RETRY_SECONDS: ClassVar[float] = 1.0
+    """Time between two tries to follow a log file that does not exist yet."""
 
     class LogText(Message):
         """Text of the followed log, sent from the follower thread."""
@@ -174,6 +176,9 @@ class DashboardScreen(YyamaScreen):
         self._log_name: str | None = None
         self._log_cancel: threading.Event | None = None
         self._log_generation = 0
+        self._log_waiting = False
+        """The follow of `_log_name` ended because its log file did not exist (yet)."""
+        self._log_retry_at = 0.0
         self._listing_busy = False
         self._setup_busy = False
         self._setup_again = False
@@ -414,6 +419,17 @@ class DashboardScreen(YyamaScreen):
         self._render_table()
         self._render_details()
         self._refresh_actions()
+        self._retry_follow()
+
+    def _retry_follow(self) -> None:
+        # A profile that never ran has no log file. Its file appears when its server starts,
+        # with no change of the selection, so the follow is tried again (one file check).
+        if not self._log_waiting or self._log_name is None or not self._is_open():
+            return
+        now = time.monotonic()
+        if now >= self._log_retry_at:
+            self._log_retry_at = now + self.LOG_RETRY_SECONDS
+            self._follow(self._log_name, force=True, retry=True)
 
     def _refresh_actions(self) -> None:
         # The footer is built again at each `refresh_bindings()`; once per second that is
@@ -519,13 +535,17 @@ class DashboardScreen(YyamaScreen):
             title += f"  ({follow}; f follow on/off, Esc back)"
         return title
 
-    def _follow(self, name: str | None, *, force: bool = False) -> None:
+    def _follow(self, name: str | None, *, force: bool = False, retry: bool = False) -> None:
         if name == self._log_name and not force and self._log_cancel is not None:
             return
         self._stop_follow()
         self._log_name = name
         log = self.query_one("#log", Log)
-        log.clear()
+        if not retry:
+            # A retry keeps the "no log" text until the first text of the file arrives.
+            log.clear()
+            self._log_waiting = False
+            self._log_retry_at = time.monotonic() + self.LOG_RETRY_SECONDS
         self.query_one("#log-panel").border_title = self._log_title()
         if name is None:
             row = self._selected_row()
@@ -544,7 +564,12 @@ class DashboardScreen(YyamaScreen):
             self.post_message(self.LogText(generation, text))
 
         def failed(error: YyamaError) -> None:
-            if generation == self._log_generation:
+            if generation != self._log_generation:
+                return
+            # The follow ended; the next ticks try again until the file exists.
+            self._log_cancel = None
+            if not self._log_waiting:
+                self._log_waiting = True
                 log.write_line(error.message)
 
         self.run_blocking(
@@ -560,7 +585,12 @@ class DashboardScreen(YyamaScreen):
     @on(LogText)
     def _log_text(self, event: LogText) -> None:
         if event.generation == self._log_generation:
-            self.query_one("#log", Log).write(event.text)
+            log = self.query_one("#log", Log)
+            if self._log_waiting:
+                # The file exists now: its text replaces the "no log" message.
+                self._log_waiting = False
+                log.clear()
+            log.write(event.text)
 
     # --- Actions -----------------------------------------------------------------------------
 

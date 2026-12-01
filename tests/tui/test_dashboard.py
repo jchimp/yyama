@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from textual.pilot import Pilot
 from textual.widgets import Log, Static
 
 from tests.tui.conftest import RunTui, wait_until
@@ -35,6 +36,7 @@ GIB = 1024**3
 def fast_samples(monkeypatch: pytest.MonkeyPatch) -> None:
     """Sample every 20 ms, so that a test sees many samples in little time."""
     monkeypatch.setattr(DashboardScreen, "SAMPLE_SECONDS", 0.02)
+    monkeypatch.setattr(DashboardScreen, "LOG_RETRY_SECONDS", 0.02)
 
 
 def dashboard(app: YyamaApp) -> DashboardScreen:
@@ -500,3 +502,62 @@ async def test_ascii_mode_draws_with_ascii_symbols(run_tui: RunTui, fakes: FakeS
         await wait_until(pilot, lambda: cell_texts(app, "p:smol")[0] == "* ready")
         assert cell_texts(app, "p:fast")[0] == "o stopped"
         assert dashboard(app).has_class("-ascii")
+
+
+async def _start_fast_with_no_log(app: YyamaApp, pilot: Pilot[None], fakes: FakeServices) -> Log:
+    """Select the stopped profile `fast`, which has no log file yet, and wait for the note."""
+    del fakes.servers.logs["fast"]
+    await wait_until(pilot, lambda: "p:fast" in table(app).keys)
+    table(app).select_key("p:fast")
+    log = dashboard(app).query_one("#log", Log)
+    await wait_until(pilot, lambda: "There is no log for 'fast'." in log.lines)
+    return log
+
+
+async def test_the_log_follows_a_server_that_starts_with_no_log_file_yet(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui() as (app, pilot):
+        log = await _start_fast_with_no_log(app, pilot, fakes)
+        await pilot.press("s")
+        await wait_until(pilot, lambda: fakes.servers.called("start") == ["fast"])
+        # The server writes its log file now; the selection does not change.
+        fakes.servers.logs["fast"] = ["fast started", "fast listening"]
+        await wait_until(pilot, lambda: "fast listening" in log.lines)
+        assert "There is no log for 'fast'." not in log.lines
+        assert dashboard(app)._selected_key == "p:fast"  # pyright: ignore[reportPrivateUsage]
+
+
+async def test_the_large_log_follows_a_log_file_that_appears(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui() as (app, pilot):
+        log = await _start_fast_with_no_log(app, pilot, fakes)
+        await pilot.press("l")
+        assert dashboard(app).has_class(LARGE_LOG)
+        fakes.servers.logs["fast"] = ["fast started"]
+        await wait_until(pilot, lambda: "fast started" in log.lines)
+        assert "Log: fast" in str(dashboard(app).query_one("#log-panel").border_title)
+
+
+async def test_a_server_that_stops_keeps_its_last_log_lines(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.servers.stop_result = StopResult("smol", 4000, "stopped", False, "")
+    async with run_tui() as (app, pilot):
+        log = dashboard(app).query_one("#log", Log)
+        await wait_until(pilot, lambda: "smol line 2" in log.lines)
+        follows = len(fakes.servers.follows)
+        await pilot.press("x")
+        await wait_until(pilot, lambda: fakes.servers.called("stop") == ["smol"])
+        fakes.servers.servers = ServerList([], [], [])
+        fakes.servers.stats = []
+        await wait_until(pilot, lambda: cell_texts(app, "p:smol")[0] == "○ stopped")
+        await pilot.pause(0.1)
+        assert "smol line 2" in log.lines
+        # The same follow goes on: a new start appends to the same file.
+        assert len(fakes.servers.follows) == follows
+        assert not fakes.servers.follows[-1][1].is_set()
