@@ -230,6 +230,8 @@ Built with Textual. `yyama tui`. Quit leaves the servers running.
 
 ### 5.3 Behavior
 
+- Tabs change with the keys `1` to `6`, `]` and `[`, and a mouse click. The Tab key moves
+  the focus between fields, as in every Textual application.
 - Every action has a key and a button that the mouse can click. `?` shows the keys of the
   current screen. The command palette of Textual lists all actions.
 - A download continues when the user changes tabs. Its progress is visible from every tab.
@@ -281,7 +283,9 @@ src/yyama/
   config/           4.7
   tui/              5
     app.py            Application, tabs, theme.
-    services.py       One object that gives the screens all outside-world functions.
+    services/         One object that gives the screens all outside-world functions.
+                      One module per feature.
+    transfers.py      Downloads in work. They continue when the tab changes.
     widgets/          Shared widgets: chart, key buttons, dialogs, transfer bar.
     screens/          One module or folder per tab.
 tests/              Same folder names as src/yyama.
@@ -336,6 +340,9 @@ core ── installer ──┐
      ── metrics (hardware part) ─────────────────────────┘
      ── config
 ```
+
+One exception: `files`, `installer` and `profiles` import `server/liveness.py`, to know
+which servers really run. That module imports only `core`, so there is no import loop.
 
 ### 6.6 Tests
 
