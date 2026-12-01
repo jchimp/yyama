@@ -1,3 +1,69 @@
-/* Styles of the Profiles tab. ROADMAP row 14 fills this file.
-   Start every rule with ProfilesScreen: Textual applies screen CSS to the whole app.
-   ProfilesScreen.-narrow (under 100 columns) and ProfilesScreen.-wide select the layout. */
+/* Styles of the Profiles tab. The form has its own rules in DEFAULT_CSS of ProfileFormScreen.
+   Every rule starts with ProfilesScreen: Textual applies screen CSS to the whole app.
+   ProfilesScreen.-narrow (under 100 columns) and ProfilesScreen.-wide select the layout.
+   ProfilesScreen.-ascii is set when the app runs with --ascii. */
+
+ProfilesScreen #panels {
+    height: 1fr;
+}
+
+ProfilesScreen #list-panel {
+    width: 3fr;
+    border: round $primary;
+    border-title-color: $text-accent;
+    padding: 0 1;
+}
+
+ProfilesScreen #details-panel {
+    width: 2fr;
+    border: round $primary;
+    border-title-color: $text-accent;
+    padding: 0 1;
+}
+
+ProfilesScreen.-ascii #list-panel,
+ProfilesScreen.-ascii #details-panel {
+    border: ascii $primary;
+}
+
+ProfilesScreen #profiles {
+    height: 1fr;
+}
+
+ProfilesScreen #empty {
+    height: auto;
+    padding: 1 1;
+    color: $text-muted;
+}
+
+ProfilesScreen #details {
+    height: auto;
+}
+
+ProfilesScreen #summary {
+    height: auto;
+    max-height: 3;
+    color: $text-muted;
+    display: none;
+}
+
+ProfilesScreen.-narrow #details-panel {
+    display: none;
+}
+
+ProfilesScreen.-narrow #list-panel {
+    width: 1fr;
+}
+
+ProfilesScreen.-narrow #summary {
+    display: block;
+}
+
+ProfilesScreen ActionBar {
+    margin-top: 1;
+}
+
+/* Seven buttons must fit 80 columns. */
+ProfilesScreen KeyButton {
+    margin-right: 0;
+}
