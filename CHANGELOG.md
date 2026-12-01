@@ -28,3 +28,10 @@ Rules for this file (release scripts read it, so keep the structure exact):
   finds files that you copied into the models folder. (#5)
 - `llama install`, `llama list`, `llama use` and `llama rm` to download and manage
   prebuilt llama.cpp releases. The backend (CUDA, Vulkan, CPU, Metal) is detected. (#6)
+- `search`, `repo` and `pull` to find and download GGUF models from Hugging Face. A pull
+  can be cancelled with Ctrl+C and continues from the partial file the next time. The
+  SHA-256 of each file is checked. (#7)
+- `run`, `stop`, `ps` and `logs` to start, stop and look at `llama-server`. A server
+  continues to run after the terminal closes. `ps` also shows servers that yyama did not
+  start, and `stop --pid` stops one after a question. (#9)
+- `tui` opens the text interface. In this version its six tabs are empty frames. (#10)
