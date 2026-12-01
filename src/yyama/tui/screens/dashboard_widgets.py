@@ -70,7 +70,8 @@ class GpuGroup(Vertical):
 
     def on_mount(self) -> None:
         """Show the data that came before the mount."""
-        self._apply()
+        # The charts are inside a row, and Textual can mount that row after this event.
+        self.call_after_refresh(self._apply)
 
     def _vram_text(self, value: float) -> str:
         return format_used_of_total(value, self._gpu.vram_total_bytes)
@@ -96,6 +97,10 @@ class GpuGroup(Vertical):
             self._apply()
 
     def _apply(self) -> None:
+        # A sample can come between the mount of this group and the mount of its charts. It
+        # is kept in `_gpu` and `_history`, and the call after the refresh shows it.
+        if not self.query(".gpu-temp"):
+            return
         self.query_one(".gpu-title", Static).update(self.title_text())
         self.query_one(".gpu-load", SparklinePanel).update_values(self._history.load_percent)
         self.query_one(".gpu-vram", SparklinePanel).update_values(self._history.vram_used_bytes)
