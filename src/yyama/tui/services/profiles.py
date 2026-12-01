@@ -4,25 +4,88 @@ The Profiles screen (ROADMAP row 14) owns this module. Add a function here, in t
 in the adapter, and in `tests/tui/fakes/profiles.py`.
 """
 
+from dataclasses import dataclass
 from typing import Protocol
 
-from yyama.core.schemas import ModelFile, Profile
+from yyama.core.schemas import Install, ModelFile, Profile
 from yyama.core.store import read_profile
+from yyama.files.records import ModelEntry, list_models
+from yyama.installer.install import list_installs
+from yyama.metrics.hardware import sample_hardware
+from yyama.metrics.types import HardwareSample
+from yyama.profiles.args import preview_args
 from yyama.profiles.rules import (
+    KEEP,
+    BrokenProfile,
     DeletePlan,
+    Keep,
     ProfileChanges,
     ProfileList,
+    ProfileRow,
     RenameResult,
     create_profile,
     delete_profile,
     edit_profile,
     list_profiles,
+    parse_gpu_layers,
     plan_delete,
     rename_profile,
     set_default_profile,
 )
 from yyama.profiles.suggest import Suggestion, suggest_settings
 from yyama.tui.services.common import PathsSource
+
+# The Profiles screen reads these through this module, so that it imports no feature module.
+__all__ = [
+    "KEEP",
+    "BrokenProfile",
+    "DeletePlan",
+    "FormChoices",
+    "Keep",
+    "ProfileChanges",
+    "ProfileList",
+    "ProfileRow",
+    "ProfilesService",
+    "RealProfiles",
+    "RenameResult",
+    "Suggestion",
+    "most_free_vram",
+    "parse_gpu_layers",
+]
+
+
+@dataclass(frozen=True)
+class FormChoices:
+    """What the profile form can choose from.
+
+    Attributes:
+        models: The local files of kind `model`, by alias. Also the choices of the draft model.
+        projectors: The local files of kind `mmproj`, by alias.
+        installs: The recorded llama.cpp installs.
+        default_install: The id of the default install, or None.
+    """
+
+    models: list[ModelEntry]
+    projectors: list[ModelEntry]
+    installs: list[Install]
+    default_install: str | None
+
+
+def most_free_vram(sample: HardwareSample) -> int | None:
+    """Return the free VRAM of the GPU with the most free memory.
+
+    Args:
+        sample: One hardware sample.
+
+    Returns:
+        Bytes, or None when no GPU gave both its total and its used memory.
+    """
+    free = [
+        gpu.vram_total_bytes - gpu.vram_used_bytes
+        for gpu in sample.gpus
+        if gpu.vram_total_bytes is not None and gpu.vram_used_bytes is not None
+    ]
+    return max(free) if free else None
 
 
 class ProfilesService(Protocol):
@@ -93,7 +156,29 @@ class ProfilesService(Protocol):
 
         Args:
             model: The record of the model file.
-            free_vram_bytes: Free VRAM from the hardware service, or None with no GPU.
+            free_vram_bytes: Free VRAM from `free_vram_bytes()`, or None with no GPU.
+        """
+        ...
+
+    def form_choices(self) -> FormChoices:
+        """List the local files and the installs that the form offers.
+
+        Raises:
+            YyamaError: A record file is not valid.
+        """
+        ...
+
+    def free_vram_bytes(self) -> int | None:
+        """Read the free VRAM of the GPU with the most free memory, or None with no GPU.
+
+        Slow (it samples the hardware): call it from a worker.
+        """
+        ...
+
+    def preview(self, profile: Profile) -> list[str]:
+        """Build the `llama-server` arguments of a profile, with placeholders for the paths.
+
+        Pure and fast: no disk, no process.
         """
         ...
 
@@ -158,3 +243,23 @@ class RealProfiles:
     def suggest(self, model: ModelFile, free_vram_bytes: int | None) -> Suggestion:
         """See `ProfilesService.suggest`."""
         return suggest_settings(model, free_vram_bytes)
+
+    def form_choices(self) -> FormChoices:
+        """See `ProfilesService.form_choices`."""
+        paths = self._paths()
+        entries = list_models(paths)
+        installs = list_installs(paths)
+        return FormChoices(
+            models=[entry for entry in entries if entry.model.kind == "model"],
+            projectors=[entry for entry in entries if entry.model.kind == "mmproj"],
+            installs=installs.installs,
+            default_install=installs.default_install,
+        )
+
+    def free_vram_bytes(self) -> int | None:
+        """See `ProfilesService.free_vram_bytes`."""
+        return most_free_vram(sample_hardware())
+
+    def preview(self, profile: Profile) -> list[str]:
+        """See `ProfilesService.preview`."""
+        return preview_args(profile)
