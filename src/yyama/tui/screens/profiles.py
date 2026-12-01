@@ -102,10 +102,6 @@ class ProfilesScreen(YyamaScreen):
         self._selected_name: str | None = None
         self._form_open = False
         self._loaded_once = False
-        # One read at a time. A second request while one runs is remembered and done after it:
-        # an exclusive worker would cancel the first before it starts.
-        self._loading = False
-        self._load_again = False
 
     # --- layout -----------------------------------------------------------------------------
 
@@ -145,11 +141,7 @@ class ProfilesScreen(YyamaScreen):
     # --- list -------------------------------------------------------------------------------
 
     def load(self) -> None:
-        """Read the profiles again, keeping the selection."""
-        if self._loading:
-            self._load_again = True
-            return
-        self._loading = True
+        """Read the profiles again, keeping the selection. A newer read replaces an older one."""
         profiles = self.services.profiles
 
         def read() -> _Loaded:
@@ -160,21 +152,10 @@ class ProfilesScreen(YyamaScreen):
                 count = None
             return _Loaded(listing, count)
 
-        self.run_blocking(
-            read, self._show_list, on_error=self._load_failed, group="load", exclusive=False
-        )
-
-    def _load_failed(self, error: YyamaError) -> None:
-        self._loading = False
-        self._load_again = False
-        show_error(self, error)
+        self.run_blocking(read, self._show_list, group="load")
 
     def _show_list(self, loaded: _Loaded) -> None:
         self._loaded_once = True
-        self._loading = False
-        if self._load_again:
-            self._load_again = False
-            self.load()
         listing = loaded.listing
         items = list_items(listing.rows, listing.broken)
         self._items = items

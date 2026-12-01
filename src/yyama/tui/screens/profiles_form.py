@@ -657,9 +657,9 @@ class ProfileFormScreen(ModalScreen[str | None]):
             if self.values().get(MODEL, "") == alias:
                 head.update(f"No suggestion: {error.message}")
 
-        # Not exclusive: a worker that is cancelled before it starts leaves a coroutine that
-        # was never awaited. A late answer for another model is dropped in `done`.
-        run_blocking(self, work, done, on_error=failed, group="suggest", exclusive=False)
+        # A newer suggestion replaces an older one; `done` also drops an answer for a model
+        # that is no longer in the field.
+        run_blocking(self, work, done, on_error=failed, group="suggest")
 
     def _show_suggestion(self, suggestion: Suggestion) -> None:
         ctx = "no suggestion" if suggestion.ctx_size is None else str(suggestion.ctx_size)

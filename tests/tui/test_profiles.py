@@ -361,11 +361,13 @@ async def test_a_name_that_is_taken_is_refused(run_tui: RunTui, seeded: FakeServ
         await open_tab(pilot)
         form = await open_form(pilot, "n")
         form.set_value(NAME, "FAST")
-        await pilot.pause()
-        assert "A profile named 'fast' exists already." in static_text(form, "#note-name")
+        # The note follows an `Input.Changed` message: wait for it, a single pause can be short.
+        await wait_until(
+            pilot,
+            lambda: "A profile named 'fast' exists already." in static_text(form, "#note-name"),
+        )
         form.set_value(NAME, "junk")
-        await pilot.pause()
-        assert "exists already" in static_text(form, "#note-name")
+        await wait_until(pilot, lambda: "'junk' exists already" in static_text(form, "#note-name"))
 
 
 # --- validation ----------------------------------------------------------------------------

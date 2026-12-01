@@ -51,6 +51,10 @@ class FilesScreen(YyamaScreen):
 
 - Override `compose_body()`, never `compose()`.
 - `on_mount` of the base class runs too. You do not call it.
+- Read your data once when the tab first opens: in `on_mount`, or in `on_screen_resume`, not
+  in both. Textual sends `ScreenResume` also when the tab is first shown, just after `Mount`.
+  If the data can change while the user is on another tab, read it in `on_screen_resume` only
+  (call `super().on_screen_resume()` first).
 - `HELP` is plain text. The `?` help shows it with the keys.
 
 ## Keys
@@ -99,7 +103,14 @@ def show_files(self, entries: list[ModelEntry]) -> None: ...
 - `on_done` runs on the interface thread. Change widgets there.
 - A `YyamaError` is shown with `show_error` (message, then hint). Give `on_error=` to handle it
   yourself.
-- `exclusive=True` (the default) cancels the older worker of the same group.
+- `exclusive=True` (the default): a new call drops the older calls of the same group. It is
+  safe to call twice in one tick. The newest call always runs, and its `on_done` or
+  `on_error` always runs. A dropped call that has not started never runs; one that has
+  started ends in its thread, and its result is thrown away. None of its handlers run. So a
+  "busy" flag that you set at each call and clear in both handlers is always cleared, and you
+  do not need your own queue of reads.
+- `exclusive=False`: every call runs and gets its handler. Use it for writes (rename, delete)
+  that must all happen.
 - Another exception is a bug. It is not caught.
 
 To add a service function: add it to the protocol and to the real adapter in

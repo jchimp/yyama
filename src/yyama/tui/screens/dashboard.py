@@ -181,7 +181,6 @@ class DashboardScreen(YyamaScreen):
         self._log_retry_at = 0.0
         self._listing_busy = False
         self._setup_busy = False
-        self._setup_again = False
         self._action_states: tuple[bool | None, ...] = ()
         self._texts: dict[str, str] = {}
         self._ending = False
@@ -320,11 +319,8 @@ class DashboardScreen(YyamaScreen):
     def _read_setup(self) -> None:
         if not self._is_open():
             return
-        if self._setup_busy:
-            # One read at a time: a second worker of the group would cancel the first before
-            # it starts. The read that runs is followed by one more.
-            self._setup_again = True
-            return
+        # A newer read replaces one that runs; the handler of the newest always runs and ends
+        # the busy state (`run_blocking`).
         self._setup_busy = True
         services = self.services
 
@@ -338,21 +334,15 @@ class DashboardScreen(YyamaScreen):
                 has_profile=bool(services.profiles.list_profiles().rows),
             )
 
-        def done() -> None:
-            self._setup_busy = False
-            if self._setup_again:
-                self._setup_again = False
-                self._read_setup()
-
         def show(status: SetupStatus) -> None:
             self._setup = status
-            done()
+            self._setup_busy = False
             self._render_all()
 
         def failed(error: YyamaError) -> None:
             # A read that fails leaves the general text; it is not an error to show here.
             del error
-            done()
+            self._setup_busy = False
 
         self.run_blocking(work, show, on_error=failed, group="setup")
 
