@@ -227,6 +227,21 @@ class DashboardScreen(YyamaScreen):
             self._log_cancel.set()
         self.services.servers.close()
 
+    @property
+    def settled(self) -> bool:
+        """True when the reads of the start are done: first sample, lists and setup.
+
+        The tests of every tab wait for this before they begin, because the Dashboard is the
+        first tab and its start work would run at the same time as their own first steps.
+        """
+        return (
+            self._snapshot is not None
+            and self._listing is not None
+            and self._setup is not None
+            and not self._listing_busy
+            and not self._setup_busy
+        )
+
     # --- Data --------------------------------------------------------------------------------
 
     def _alive(self) -> bool:

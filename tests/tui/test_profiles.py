@@ -311,7 +311,8 @@ async def test_the_form_is_made_from_the_catalog(run_tui: RunTui, seeded: FakeSe
         # The fields of a group are made when it opens.
         for group in FLAG_GROUPS:
             form.query_one(f"#group-{group}", Collapsible).collapsed = False
-        await wait_until(pilot, lambda: len(form.query(".field")) >= len(FLAGS))
+        # Other widgets have the class `field` too, so a count of them proves nothing.
+        await wait_until(pilot, lambda: all(form.query(f"#flag-{spec.name}") for spec in FLAGS))
         for spec in FLAGS:
             control = form.query_one(f"#flag-{spec.name}")
             assert isinstance(control, Input | Select)

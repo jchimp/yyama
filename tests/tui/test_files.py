@@ -417,6 +417,8 @@ async def test_narrow_layout_drops_columns_and_stacks_the_panels(
     ]
     async with run_tui(size=(80, 24)) as (app, pilot):
         table = await open_files(pilot, app, 2)
+        # The rows can be there before the first layout: wait for the regions to exist.
+        await wait_until(pilot, lambda: app.screen.query_one("#details").region.height > 0)
         assert app.screen.has_class(NARROW)
         header = [str(c.label) for c in table.columns.values()]
         assert {"Alias", "Size", "Status"} <= set(header)

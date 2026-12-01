@@ -438,6 +438,9 @@ class FilesScreen(YyamaScreen):
         return cast("DataTable[Text]", self.query_one("#files", DataTable))
 
     def _current_file(self) -> str | None:
+        # The footer asks for the state of the actions before the body of the screen exists.
+        if not self.query("#files"):
+            return None
         table = self._table()
         if not self._entries or table.row_count == 0:
             return None

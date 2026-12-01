@@ -152,15 +152,20 @@ async def test_a_successful_job_gives_its_success_text(run_tui: RunTui) -> None:
 
 
 async def test_quit_cancels_a_transfer_that_runs(run_tui: RunTui, fakes: FakeServices) -> None:
+    started = threading.Event()
     cancel_seen = threading.Event()
 
     def job(context: TransferContext) -> str:
+        started.set()
         context.cancel.wait(5)
         cancel_seen.set()
         return "late"
 
     async with run_tui() as (app, pilot):
         app.transfers.start(TransferJob("pull", "x", "Pull of 'x'", job, str, ""))
+        # A quit before the job thread starts cancels a job that never runs, and then nothing
+        # sets `cancel_seen`. The test is about a transfer that runs.
+        await wait_until(pilot, started.is_set)
         await pilot.press("q")
     assert cancel_seen.wait(5)
 
