@@ -29,6 +29,8 @@ NARROW = "-narrow"
 WIDE = "-wide"
 """Class of a screen that is `WIDE_MIN_COLUMNS` or more wide: panels side by side."""
 WIDE_MIN_COLUMNS = 100
+ASCII = "-ascii"
+"""Class of a screen in the ASCII mode (`yyama tui --ascii`). See `YyamaScreen`."""
 
 
 class YyamaScreen(Screen[None]):
@@ -42,6 +44,10 @@ class YyamaScreen(Screen[None]):
     - `HELP`: the text of the `?` help, in plain sentences.
     - `BINDINGS`: the keys of the screen. The footer, the help, the command palette and the
       `ActionBar` show them.
+
+    In the ASCII mode the screen has the class `-ascii` (`ASCII`), so a rule of its `.tcss`
+    can draw ASCII borders and still start with the screen class:
+    `FilesScreen.-ascii #details { border: ascii $primary; }`.
     """
 
     TAB_ID: ClassVar[TabId]
@@ -54,6 +60,9 @@ class YyamaScreen(Screen[None]):
 
     def compose(self) -> ComposeResult:
         """Build the frame around the body. Do not override it; write `compose_body()`."""
+        # Here and not in `on_mount`: the class is there before the first layout, and before
+        # the `on_mount` of a subclass. The mode is fixed for the life of the app.
+        self.set_class(is_ascii(self), ASCII)
         yield Header(icon="=" if is_ascii(self) else "≡")
         yield TabBar(self.TAB_ID)
         with Container(classes="screen-body"):

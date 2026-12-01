@@ -192,3 +192,16 @@ def test_every_rule_of_a_screen_css_file_starts_with_its_screen(tcss: Path) -> N
             depth -= 1
         elif depth == 0:
             selector += char
+
+
+@pytest.mark.parametrize("ascii_mode", [True, False])
+@pytest.mark.parametrize("spec", TABS, ids=lambda spec: spec.id)
+async def test_every_tab_screen_carries_the_ascii_class_of_the_app(
+    run_tui: RunTui, spec: TabSpec, ascii_mode: bool
+) -> None:
+    # A screen .tcss rule must start with the screen class, so ASCII borders are written as
+    # `FilesScreen.-ascii ...`. The base class sets the class; a screen does not.
+    async with run_tui(ascii_mode=ascii_mode) as (app, pilot):
+        await pilot.press(spec.key)
+        await wait_until(pilot, lambda: type(app.screen) is SCREENS[spec.id])
+        assert app.screen.has_class("-ascii") is ascii_mode

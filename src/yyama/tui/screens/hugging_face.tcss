@@ -2,8 +2,8 @@
    Start every rule with HuggingFaceScreen: Textual applies screen CSS to the whole app.
    HuggingFaceScreen.-narrow (under 100 columns) shows one panel at a time: the results, and
    the files of a repository once one is open (class -detail). HuggingFaceScreen.-wide shows
-   both side by side. HuggingFaceScreen.-ascii is set by the screen in the ASCII mode: a rule
-   that starts with App.-ascii is refused by the test of the screen CSS files. */
+   both side by side. HuggingFaceScreen.-ascii (set by YyamaScreen in the ASCII mode) draws
+   the borders with ASCII characters. */
 
 HuggingFaceScreen #search {
     height: 3;

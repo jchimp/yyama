@@ -29,7 +29,6 @@ from textual.widgets import DataTable, Log, Static
 from yyama.core.errors import YyamaError
 from yyama.core.schemas import Profile
 from yyama.tui.app_access import app_of
-from yyama.tui.context import is_ascii
 from yyama.tui.screens.base import NARROW, WIDE, WIDE_MIN_COLUMNS, YyamaScreen
 from yyama.tui.screens.dashboard_model import (
     NOT_AVAILABLE,
@@ -204,7 +203,6 @@ class DashboardScreen(YyamaScreen):
 
     def on_mount(self) -> None:
         """Start the statistics loop and read the lists."""
-        self.set_class(is_ascii(self), "-ascii")
         self.query_one("#servers-panel").border_title = "Servers"
         self.query_one("#hardware-panel").border_title = "Hardware"
         self.query_one("#log-panel").border_title = "Log"

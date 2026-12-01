@@ -85,8 +85,13 @@ another place.
 - Make the screen usable at 80 x 24.
 - Color is never the only sign of a state. Add a word and a symbol from `glyphs_for(self)`
   (`running`, `stopped`, `external`, `ok`, `problem`).
-- ASCII mode (`yyama tui --ascii`): get characters from `glyphs_for(self)`, not as literals. A
-  border needs one more rule: `App.-ascii FilesScreen #details { border: ascii $primary; }`.
+- ASCII mode (`yyama tui --ascii`): get characters from `glyphs_for(self)`, not as literals.
+  The base class gives the screen the class `-ascii` (`screens.base.ASCII`) before its first
+  layout; you do not set it. A border needs one more rule, which starts with the screen class
+  like every other rule: `FilesScreen.-ascii #details { border: ascii $primary; }`.
+- A dialog (`ModalScreen`) of your tab is not a `YyamaScreen`: set the class in its own
+  `on_mount` with `self.set_class(is_ascii(self), ASCII)`, and write
+  `MyDialog.-ascii > Vertical { border: ascii $primary; }` in its `DEFAULT_CSS`.
 
 ## Services and workers
 

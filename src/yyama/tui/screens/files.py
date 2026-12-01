@@ -15,7 +15,6 @@ from yyama.core.errors import YyamaError
 from yyama.core.schemas import check_name
 from yyama.files.display import format_size
 from yyama.tui.app_access import app_of
-from yyama.tui.context import is_ascii
 from yyama.tui.screens.base import WIDE_MIN_COLUMNS, YyamaScreen
 from yyama.tui.screens.profiles import NewProfileTask
 from yyama.tui.services import Services
@@ -291,10 +290,6 @@ class FilesScreen(YyamaScreen):
     def on_mount(self) -> None:
         """Start the first scan, and follow the transfers that add files."""
         super().on_mount()
-        # Every rule of a screen CSS file must start with the screen name (a test checks it),
-        # so the ASCII border rule cannot start with `App.-ascii`. The screen carries the
-        # class instead.
-        self.set_class(is_ascii(self), "-ascii")
         self.query_one("#empty", Static).display = False
         self.query_one("#files", DataTable).focus()
         self._set_summary("Reading the models folder.")

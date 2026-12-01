@@ -123,7 +123,6 @@ class ProfilesScreen(YyamaScreen):
 
     def on_mount(self) -> None:
         """Make the columns and read the profiles."""
-        self.set_class(is_ascii(self), "-ascii")
         table = self._table()
         table.add_columns("Status", "Name", "Model", "Port", "Context", "GPU layers")
         self.load()
