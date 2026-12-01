@@ -12,7 +12,7 @@ from textual import on
 from textual.app import ComposeResult
 from textual.containers import Container
 from textual.screen import Screen
-from textual.widgets import Footer, Header
+from textual.widgets import Header
 from textual.worker import Worker
 
 from yyama.core.errors import YyamaError
@@ -20,6 +20,7 @@ from yyama.tui.context import AppContext, is_ascii, require_context
 from yyama.tui.services import Services
 from yyama.tui.tabs import TabId, tab_spec
 from yyama.tui.transfers import TransferManager
+from yyama.tui.widgets.footer import ShellFooter
 from yyama.tui.widgets.tab_bar import TabBar
 from yyama.tui.widgets.transfer_bar import TransferBar
 from yyama.tui.workers import run_blocking
@@ -42,8 +43,8 @@ class YyamaScreen(Screen[None]):
     - `CSS_PATH`: the `.tcss` file of the screen. Every rule in it starts with the screen class
       name, because Textual applies screen CSS to the whole app.
     - `HELP`: the text of the `?` help, in plain sentences.
-    - `BINDINGS`: the keys of the screen. The footer, the help, the command palette and the
-      `ActionBar` show them.
+    - `BINDINGS`: the keys of the screen. The help, the command palette and the `ActionBar`
+      show them. The footer shows a screen key only when no `ActionBar` button shows it.
 
     In the ASCII mode the screen has the class `-ascii` (`ASCII`), so a rule of its `.tcss`
     can draw ASCII borders and still start with the screen class:
@@ -68,7 +69,7 @@ class YyamaScreen(Screen[None]):
         with Container(classes="screen-body"):
             yield from self.compose_body()
         yield TransferBar()
-        yield Footer()
+        yield ShellFooter()
 
     def compose_body(self) -> ComposeResult:
         """Yield the widgets of the screen, between the tab bar and the transfer bar."""

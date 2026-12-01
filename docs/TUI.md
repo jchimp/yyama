@@ -60,8 +60,12 @@ class FilesScreen(YyamaScreen):
 ## Keys
 
 Declare every action as a `Binding` with a description in `BINDINGS` of the screen. Then the
-footer, the `?` help, the command palette and the `ActionBar` show it. Do not repeat a key in
-another place.
+`?` help, the command palette and the `ActionBar` show it. Do not repeat a key in another place.
+
+- The footer (`widgets/footer.py`) shows the keys of the app and the screen keys that have no
+  `ActionBar` button, for example `Esc Back`. A key with a button shows only on the button,
+  just above the footer, so the footer fits in 80 columns. A test checks every tab at 80
+  columns, also while a transfer runs: keep it green when you add a key with no button.
 
 - `ActionBar("r", "d")` makes the buttons `[r] Rename  [d] Remove`. A click runs the same action
   as the key.
@@ -156,8 +160,8 @@ except YyamaError as error:
 
 - One pull and one install can run at the same time; a second of the same kind is refused.
 - The transfer bar shows it on every tab, with a Cancel button. `Ctrl+X` cancels too, also
-  while a text field has the focus: then it does not cut. While no transfer runs, `Ctrl+X`
-  in a text field cuts, as usual. While a dialog is open, no app key works: close the dialog first.
+  while a text field has the focus: then it does not cut. While no transfer runs, `Ctrl+X` in
+  a text field cuts, as usual. While a dialog is open, no app key works: close it first.
 - `self.transfers.finished.subscribe(self, callback)` tells you when a transfer ended; read
   your list again then. `self.transfers.changed` fires on each progress step.
 - `self.transfers.busy` is True while one runs. Settings must refuse a folder change then.
