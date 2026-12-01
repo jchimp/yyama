@@ -1,6 +1,7 @@
 import threading
 
 import pytest
+from textual.widgets import Input
 
 from tests.tui.conftest import RunTui, wait_until
 from tests.tui.fakes import FakeServices
@@ -212,3 +213,39 @@ def test_progress_bar_text() -> None:
     assert progress_bar_text(0.5, 10, ASCII) == "#####-----"
     assert progress_bar_text(None, 4, ASCII) == "----"
     assert progress_bar_text(1.0, 3, ASCII) == "###"
+
+
+@pytest.mark.parametrize(("tab", "field"), [("2", "#search"), ("6", "#field-models_dir")])
+async def test_ctrl_x_cancels_the_transfer_while_a_text_field_has_the_focus(
+    run_tui: RunTui, fakes: FakeServices, tab: str, field: str
+) -> None:
+    # `Input` binds Ctrl+X to cut, and selects its text when it gets the focus. The app
+    # binding goes first while a transfer runs, and the text stays.
+    async with run_tui(size=(80, 24)) as (app, pilot):
+        outcomes = record_outcomes(app)
+        await pilot.press(tab)
+        text_field = app.screen.query_one(field, Input)
+        text_field.focus()
+        await wait_until(pilot, lambda: app.focused is text_field)
+        text_field.value = "abc"
+        text_field.select_all()
+        app.transfers.start(install_job(fakes))
+        await wait_until(pilot, fakes.installs.started.is_set)
+        await wait_until(pilot, lambda: "ctrl+x" in app.screen.active_bindings)
+        await pilot.press("ctrl+x")
+        await wait_until(pilot, lambda: bool(outcomes))
+        assert outcomes[0].status == "cancelled"
+        assert text_field.value == "abc"
+
+
+async def test_ctrl_x_cuts_in_a_text_field_while_no_transfer_runs(run_tui: RunTui) -> None:
+    async with run_tui(size=(80, 24)) as (app, pilot):
+        await pilot.press("2")
+        search = app.screen.query_one("#search", Input)
+        search.focus()
+        await wait_until(pilot, lambda: app.focused is search)
+        search.value = "abc"
+        search.select_all()
+        await wait_until(pilot, lambda: search.selected_text == "abc")
+        await pilot.press("ctrl+x")
+        await wait_until(pilot, lambda: search.value == "")

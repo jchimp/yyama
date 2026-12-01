@@ -23,7 +23,7 @@ APP_KEYS: tuple[tuple[str, str], ...] = (
     ("Mouse", "Click a tab or a button: the same as its key"),
     ("Tab", "Move the focus to the next field or list"),
     ("Ctrl+P", "Command palette: every action by name"),
-    ("Ctrl+X", "Cancel the transfer that runs (pull first)"),
+    ("Ctrl+X", "Cancel the transfer that runs (pull first), also in a text field"),
     ("?", "This help"),
     ("q", "Quit (not in a dialog or a text field)"),
 )
