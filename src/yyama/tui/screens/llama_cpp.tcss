@@ -1,0 +1,3 @@
+/* Styles of the llama.cpp tab. ROADMAP row 15 fills this file.
+   Start every rule with LlamaCppScreen: Textual applies screen CSS to the whole app.
+   LlamaCppScreen.-narrow (under 100 columns) and LlamaCppScreen.-wide select the layout. */

@@ -1,0 +1,3 @@
+/* Styles of the Settings tab. ROADMAP row 15 fills this file.
+   Start every rule with SettingsScreen: Textual applies screen CSS to the whole app.
+   SettingsScreen.-narrow (under 100 columns) and SettingsScreen.-wide select the layout. */

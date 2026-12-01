@@ -1,0 +1,3 @@
+/* Styles of the Files tab. ROADMAP row 13 fills this file.
+   Start every rule with FilesScreen: Textual applies screen CSS to the whole app.
+   FilesScreen.-narrow (under 100 columns) and FilesScreen.-wide select the layout. */

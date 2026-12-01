@@ -1,0 +1,3 @@
+/* Styles of the Profiles tab. ROADMAP row 14 fills this file.
+   Start every rule with ProfilesScreen: Textual applies screen CSS to the whole app.
+   ProfilesScreen.-narrow (under 100 columns) and ProfilesScreen.-wide select the layout. */

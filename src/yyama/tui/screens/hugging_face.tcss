@@ -1,0 +1,3 @@
+/* Styles of the Hugging Face tab. ROADMAP row 12 fills this file.
+   Start every rule with HuggingFaceScreen: Textual applies screen CSS to the whole app.
+   HuggingFaceScreen.-narrow (under 100 columns) and HuggingFaceScreen.-wide select the layout. */
