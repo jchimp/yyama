@@ -1,29 +1,62 @@
-"""Servers for the TUI (PRD 4.5 and 4.6): the protocol, and an adapter that is NOT COMPLETE.
+"""Servers for the TUI (PRD 4.5 and 4.6): the protocol, and the adapter over `yyama.server`.
 
 The Dashboard screen (ROADMAP row 11) owns this module. Add a function here, in the protocol and
 in the adapter, and in `tests/tui/fakes/servers.py`.
 
-The process manager (ROADMAP row 8) and the server statistics (row 10) were not merged when
-this shell was built. So `UnavailableServers` raises `YyamaError` for every call. Row 11
-replaces it with an adapter over `yyama.server` (and row 10 or 16 adds `token_rates`), and
-changes `build_services` in `services/__init__.py` to use it. The protocol follows PRD 4.5 and
-the `TuiDeps` of the reference application; row 11 can change it, because no screen uses it
-before row 11.
+The statistics come from one `StatsSampler` (`yyama.metrics.sampler`) that the adapter owns
+for the life of the app: its history (5 minutes) belongs to the app, not to a screen. The
+adapter runs no loop itself; the Dashboard screen calls `sample_stats()` once per second from
+a worker, and calls `close()` when the app ends.
 """
 
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import Literal, NoReturn, Protocol
+from typing import Literal, Protocol
 
+from yyama.core.clock import Clock
 from yyama.core.errors import YyamaError
 from yyama.core.schemas import RunningServer
+from yyama.metrics.hardware import sample_hardware
+from yyama.metrics.sampler import GpuHistory, History, ServerStats, StatsSampler, StatsSnapshot
+from yyama.metrics.types import GpuSample, HardwareSample
+from yyama.server import external as external_module
+from yyama.server import logs as logs_module
+from yyama.server import manager
+from yyama.server.commands import connection_lines as cli_connection_lines
+from yyama.server.commands import format_uptime as cli_format_uptime
+from yyama.server.commands import pruned_line
+from yyama.server.deps import ServerDeps
+from yyama.server.external import ExternalServer
+from yyama.server.liveness import live_servers
+from yyama.server.network import ServerState, openai_base_url
+from yyama.tui.services.common import PathsSource
 
-type ServerState = Literal["loading", "ready", "not responding"]
-"""From `GET /health`: 200 is `ready`, 503 is `loading`, anything else `not responding`."""
+# The screen imports these types from here: a screen imports no feature module directly.
+__all__ = [
+    "ExternalServer",
+    "GpuHistory",
+    "GpuSample",
+    "HardwareSample",
+    "History",
+    "ManagedServer",
+    "RealServers",
+    "ServerList",
+    "ServerState",
+    "ServerStats",
+    "ServersService",
+    "StartOutcome",
+    "StartStatus",
+    "StatsSnapshot",
+    "StopResult",
+    "StopStatus",
+    "connection_lines",
+    "format_uptime",
+]
 
-type StartStatus = Literal["ready", "already-running", "exited", "aborted"]
+type StartStatus = Literal["ready", "already-running", "exited", "timeout", "aborted"]
 type StopStatus = Literal["stopped", "not-running", "not-ours", "unverified"]
 
 
@@ -34,31 +67,16 @@ class ManagedServer:
     Attributes:
         record: The record.
         url: The root URL, for example `http://127.0.0.1:8080`.
-        state: The health state now.
-        uptime_seconds: Seconds since the start.
+        base_url: The OpenAI-compatible base URL, for example `http://127.0.0.1:8080/v1`.
+        state: The answer of `/health` when the list was made.
+        uptime_seconds: Seconds since the start, when the list was made.
     """
 
     record: RunningServer
     url: str
+    base_url: str
     state: ServerState
     uptime_seconds: float
-
-
-@dataclass(frozen=True)
-class ExternalServer:
-    """A `llama-server` process that yyama did not start (PRD 4.5, "External servers").
-
-    Attributes:
-        pid: The process id.
-        host: The address it listens on, or None when it cannot be read.
-        port: The port it listens on, or None when it cannot be read.
-        command: The command line, so that the user can recognize it, or None.
-    """
-
-    pid: int
-    host: str | None
-    port: int | None
-    command: str | None
 
 
 @dataclass(frozen=True)
@@ -67,7 +85,7 @@ class ServerList:
 
     Attributes:
         managed: The servers that yyama started, sorted by name.
-        external: The other `llama-server` processes.
+        external: The other `llama-server` processes, sorted by PID.
         pruned: One line for each record that was removed because its process ended.
     """
 
@@ -83,9 +101,12 @@ class StartOutcome:
     Attributes:
         status: `ready`: the model is loaded. `already-running`: a server of this profile ran
             already; nothing was started. `exited`: the process stopped before it was ready.
+            `timeout`: the server still loads after the time limit; it was NOT stopped.
             `aborted`: the wait was cancelled; the server was NOT stopped.
-        server: The record, or None for `exited` and `aborted`.
-        url: The OpenAI-compatible base URL (`.../v1`), or None.
+        name: The profile name.
+        server: The record, or None for `exited`.
+        url: The OpenAI-compatible base URL (`.../v1`), or None for `exited`.
+        elapsed_seconds: The time of the wait, for `ready` and `timeout`.
         exit_code: The exit code for `exited`, when known.
         log_tail: The last lines of the log for `exited`.
         log_file: The log file.
@@ -93,8 +114,10 @@ class StartOutcome:
     """
 
     status: StartStatus
+    name: str
     server: RunningServer | None = None
     url: str | None = None
+    elapsed_seconds: float | None = None
     exit_code: int | None = None
     log_tail: tuple[str, ...] = ()
     log_file: Path | None = None
@@ -122,25 +145,27 @@ class StopResult:
     detail: str
 
 
-@dataclass(frozen=True)
-class TokenRates:
-    """Token statistics of one server, from its `/metrics` endpoint (PRD 4.6).
+def connection_lines(host: str, port: int) -> list[str]:
+    """Return the base URL and the PowerShell and Bash blocks, as `yyama run` prints them.
 
-    Attributes:
-        name: The profile name of the server.
-        prompt_tokens_per_second: None when not available.
-        generated_tokens_per_second: None when not available.
-        requests_processing: Requests in work, or None.
+    Args:
+        host: The listen address of the server.
+        port: Its port.
     """
+    return cli_connection_lines(host, port)
 
-    name: str
-    prompt_tokens_per_second: float | None
-    generated_tokens_per_second: float | None
-    requests_processing: int | None
+
+def format_uptime(seconds: float) -> str:
+    """Write a duration as `ps` does, for example `2h 5m`.
+
+    Args:
+        seconds: The duration.
+    """
+    return cli_format_uptime(seconds)
 
 
 class ServersService(Protocol):
-    """Running servers: list, start, stop, logs, token rates."""
+    """Running servers: list, start, stop, logs, statistics."""
 
     def list_servers(self) -> ServerList:
         """List the managed and the external servers. Removes the records of dead processes.
@@ -150,13 +175,13 @@ class ServersService(Protocol):
         """
         ...
 
-    def start(self, target: str | None, cancel: threading.Event) -> StartOutcome:
+    def start(self, target: str, cancel: threading.Event) -> StartOutcome:
         """Start a profile and wait until it is ready, its process ends, or `cancel` is set.
 
-        It blocks: run it in a worker. A cancel ends the wait, not the server.
+        It blocks: run it in a worker. A cancel ends the wait, never the server.
 
         Args:
-            target: A profile name or a model alias; None for the default profile.
+            target: A profile name.
             cancel: Set it to stop the wait.
 
         Raises:
@@ -172,11 +197,15 @@ class ServersService(Protocol):
         """
         ...
 
-    def stop_external(self, pid: int) -> StopResult:
+    def stop_external(self, server: ExternalServer) -> StopResult:
         """Stop an external server. The caller asks the user first, always.
 
+        Args:
+            server: The server as `list_servers` gave it. When its PID belongs to another
+                process now (another start time), nothing is stopped.
+
         Raises:
-            YyamaError: The process is not a `llama-server`, or it does not stop.
+            YyamaError: The process is not that `llama-server` any more, or it does not stop.
         """
         ...
 
@@ -200,54 +229,241 @@ class ServersService(Protocol):
         """
         ...
 
-    def token_rates(self) -> list[TokenRates]:
-        """Read the token statistics of each managed server once (ROADMAP row 10).
+    def sample_stats(self) -> StatsSnapshot:
+        """Take one sample of the servers and the hardware, and add it to the history.
 
-        A server that does not answer gives None values, not an error.
+        It blocks (up to 2 seconds for a server that hangs): call it from a worker, once per
+        second. A server that does not answer gives None values, not an error.
+
+        Raises:
+            YyamaError: `state.json` is not valid, or the statistics were closed.
+        """
+        ...
+
+    def stats_history(self) -> History:
+        """Return a copy of the series of all samples so far (5 minutes at most)."""
+        ...
+
+    def close(self) -> None:
+        """Release the statistics (the HTTP client). Call it once, when the app ends.
+
+        A sample that runs at that moment ends first; nothing waits for it.
         """
         ...
 
 
-def _not_available() -> NoReturn:
-    raise YyamaError(
-        "Server control is not available yet: the process manager is not connected.",
-        "ROADMAP row 11 connects it.",
-    )
+class _WaitCancelledError(Exception):
+    """Ends `wait_until_ready` from inside its sleep. It never leaves the adapter."""
 
 
-class UnavailableServers:
-    """PLACEHOLDER ADAPTER: every call raises `YyamaError`. ROADMAP row 11 replaces it.
+class _CancelClock:
+    """A clock whose sleep ends at once when the wait is cancelled.
 
-    It exists so that the app runs, and so that a screen shows a clear error, before the
-    process manager (row 8) is connected.
+    `wait_until_ready` takes no cancel signal, but it sleeps through its clock between two
+    health checks, so a cancel is seen within one poll interval.
     """
 
-    def list_servers(self) -> ServerList:
-        """Raise: not available yet."""
-        _not_available()
+    def __init__(self, inner: Clock, cancel: threading.Event) -> None:
+        self._inner = inner
+        self._cancel = cancel
 
-    def start(self, target: str | None, cancel: threading.Event) -> StartOutcome:
-        """Raise: not available yet."""
-        _not_available()
+    def now(self) -> datetime:
+        return self._inner.now()
+
+    def monotonic(self) -> float:
+        return self._inner.monotonic()
+
+    def sleep(self, seconds: float) -> None:
+        if self._cancel.wait(seconds):
+            raise _WaitCancelledError
+
+
+_STOP_STATUS: dict[manager.StopOutcome, StopStatus] = {
+    "stopped": "stopped",
+    "not running": "not-running",
+    "not ours": "not-ours",
+    "unverified": "unverified",
+}
+
+
+class RealServers:
+    """`ServersService` over `yyama.server` and one `StatsSampler`."""
+
+    def __init__(
+        self,
+        paths: PathsSource,
+        *,
+        hardware: Callable[[], HardwareSample] = sample_hardware,
+        deps: ServerDeps | None = None,
+        make_sampler: Callable[[], StatsSampler] | None = None,
+        ready_timeout: float = manager.DEFAULT_READY_TIMEOUT,
+    ) -> None:
+        """Make the adapter. The sampler is made at the first `sample_stats()`.
+
+        Args:
+            paths: Gives the locations now.
+            hardware: Reads CPU, RAM and GPUs. The same reader must serve all samples (it
+                keeps the CPU meter), so give the reader of the hardware service.
+            deps: The outside world of the process manager. None for the real one.
+            make_sampler: Makes the sampler. None for one over `live_servers`; tests give one
+                with fakes.
+            ready_timeout: Longest wait for a model load, in seconds.
+        """
+        self._paths = paths
+        self._hardware = hardware
+        self._deps = deps
+        self._make_sampler = make_sampler
+        self._ready_timeout = ready_timeout
+        self._lock = threading.Lock()
+        self._sampler: StatsSampler | None = None
+        self._sampling = False
+        self._closed = False
+
+    def list_servers(self) -> ServerList:
+        """See `ServersService.list_servers`."""
+        listing = manager.list_servers(self._paths(), deps=self._deps)
+        managed = [
+            ManagedServer(
+                record=item.server,
+                url=item.url,
+                base_url=openai_base_url(item.server.host, item.server.port),
+                # `list_servers` asks `/health` by default, so the state is always set.
+                state=item.state or "not responding",
+                uptime_seconds=item.uptime_seconds,
+            )
+            for item in listing.servers
+        ]
+        return ServerList(managed, listing.external, [pruned_line(item) for item in listing.pruned])
+
+    def start(self, target: str, cancel: threading.Event) -> StartOutcome:
+        """See `ServersService.start`."""
+        paths = self._paths()
+        system = self._deps or ServerDeps()
+        result = manager.start_server(paths, target, deps=system)
+        server = result.server
+        url = openai_base_url(server.host, server.port)
+        if isinstance(result, manager.AlreadyRunning):
+            return StartOutcome(
+                "already-running", server.name, server, url, log_file=result.log_file
+            )
+        warnings: list[str] = []
+        if result.removed_stale is not None:
+            warnings.append(pruned_line(result.removed_stale))
+        if result.log_warning is not None:
+            warnings.append(f"Warning: {result.log_warning}")
+        wait_deps = ServerDeps(
+            processes=system.processes,
+            spawn=system.spawn,
+            port_free=system.port_free,
+            open_client=system.open_client,
+            clock=_CancelClock(system.clock, cancel),
+            env=system.env,
+            platform=system.platform,
+        )
+        try:
+            waited = manager.wait_until_ready(
+                paths, server, timeout=self._ready_timeout, handle=result.handle, deps=wait_deps
+            )
+        except _WaitCancelledError:
+            return StartOutcome(
+                "aborted",
+                server.name,
+                server,
+                url,
+                log_file=result.log_file,
+                warnings=tuple(warnings),
+            )
+        if isinstance(waited, manager.Exited):
+            return StartOutcome(
+                "exited",
+                server.name,
+                exit_code=waited.exit_code,
+                log_tail=tuple(waited.log_tail),
+                log_file=waited.log_file,
+                warnings=tuple(warnings),
+            )
+        status: StartStatus = "ready" if isinstance(waited, manager.Ready) else "timeout"
+        return StartOutcome(
+            status,
+            server.name,
+            server,
+            url,
+            elapsed_seconds=waited.elapsed,
+            log_file=result.log_file,
+            warnings=tuple(warnings),
+        )
 
     def stop(self, name: str) -> StopResult:
-        """Raise: not available yet."""
-        _not_available()
+        """See `ServersService.stop`."""
+        result = manager.stop_server(self._paths(), name, deps=self._deps)
+        return StopResult(
+            name=result.server.name,
+            pid=result.server.pid,
+            status=_STOP_STATUS[result.outcome],
+            forced=result.forced,
+            detail=result.detail,
+        )
 
-    def stop_external(self, pid: int) -> StopResult:
-        """Raise: not available yet."""
-        _not_available()
+    def stop_external(self, server: ExternalServer) -> StopResult:
+        """See `ServersService.stop_external`."""
+        result = external_module.stop_external(self._paths(), server, deps=self._deps)
+        return StopResult(
+            name=f"pid {server.pid}",
+            pid=server.pid,
+            status="stopped",
+            forced=result.end.forced,
+            detail=f"Stopped the external llama-server (PID {server.pid}).",
+        )
 
     def tail_log(self, name: str, lines: int) -> list[str]:
-        """Raise: not available yet."""
-        _not_available()
+        """See `ServersService.tail_log`."""
+        return logs_module.tail_log(self._paths(), name, lines)
 
     def follow_log(
         self, name: str, lines: int, on_text: Callable[[str], None], cancel: threading.Event
     ) -> None:
-        """Raise: not available yet."""
-        _not_available()
+        """See `ServersService.follow_log`."""
+        logs_module.follow_log(self._paths(), name, on_text=on_text, stop=cancel, lines=lines)
 
-    def token_rates(self) -> list[TokenRates]:
-        """Raise: not available yet."""
-        _not_available()
+    def _new_sampler(self) -> StatsSampler:
+        if self._make_sampler is not None:
+            return self._make_sampler()
+        processes = None if self._deps is None else self._deps.processes
+        # The paths are read at each tick: the Settings tab can change the folders.
+        return StatsSampler(lambda: live_servers(self._paths(), processes), hardware=self._hardware)
+
+    def sample_stats(self) -> StatsSnapshot:
+        """See `ServersService.sample_stats`."""
+        with self._lock:
+            if self._closed:
+                raise YyamaError("The statistics were closed: the app is ending.")
+            if self._sampler is None:
+                self._sampler = self._new_sampler()
+            sampler = self._sampler
+            self._sampling = True
+        try:
+            return sampler.tick()
+        finally:
+            with self._lock:
+                self._sampling = False
+                # `close()` came during the tick and left the client open for it.
+                if self._closed:
+                    sampler.close()
+
+    def stats_history(self) -> History:
+        """See `ServersService.stats_history`."""
+        with self._lock:
+            sampler = self._sampler
+        if sampler is None:
+            return History([], [], {}, {})
+        return sampler.history()
+
+    def close(self) -> None:
+        """See `ServersService.close`."""
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            # A tick in work uses the client; it closes the sampler itself when it ends.
+            if self._sampler is not None and not self._sampling:
+                self._sampler.close()

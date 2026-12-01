@@ -1,0 +1,495 @@
+"""The Dashboard screen, run headless with the fake services."""
+
+from pathlib import Path
+
+import pytest
+from textual.widgets import Log, Static
+
+from tests.tui.conftest import RunTui, wait_until
+from tests.tui.fakes import FakeServices
+from tests.tui.fakes.servers import make_external, make_managed, make_stats
+from yyama.core.errors import YyamaError
+from yyama.core.schemas import Install, ModelFile, Profile
+from yyama.files.records import ModelEntry
+from yyama.metrics.types import GpuSample, HardwareSample
+from yyama.tui.app import YyamaApp
+from yyama.tui.screens.dashboard import LARGE_LOG, DashboardScreen, StartProfileTask
+from yyama.tui.screens.dashboard_widgets import (
+    ConnectionDialog,
+    GpuGroup,
+    HardwarePanel,
+    ProfilePicker,
+    ServerTable,
+    StartFailedDialog,
+)
+from yyama.tui.services.servers import ServerList, StartOutcome, StopResult
+from yyama.tui.widgets.dialogs import ConfirmDialog
+from yyama.tui.widgets.line_chart import LineChart
+from yyama.tui.widgets.sparkline_panel import SparklinePanel
+
+GIB = 1024**3
+
+
+@pytest.fixture(autouse=True)
+def fast_samples(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sample every 20 ms, so that a test sees many samples in little time."""
+    monkeypatch.setattr(DashboardScreen, "SAMPLE_SECONDS", 0.02)
+
+
+def dashboard(app: YyamaApp) -> DashboardScreen:
+    """The Dashboard screen, also while another tab is open."""
+    screen = app._screen_stacks["dashboard"][0]  # pyright: ignore[reportPrivateUsage]
+    assert isinstance(screen, DashboardScreen)
+    return screen
+
+
+def notices(app: YyamaApp) -> list[str]:
+    return [str(notice.message) for notice in app._notifications]  # pyright: ignore[reportPrivateUsage]
+
+
+def table(app: YyamaApp) -> ServerTable:
+    return dashboard(app).query_one(ServerTable)
+
+
+def cell_texts(app: YyamaApp, key: str) -> list[str]:
+    cells = table(app).row_cells(key)
+    assert cells is not None, f"no row {key}"
+    return [cell.plain for cell in cells]
+
+
+def static_text(app: YyamaApp, selector: str) -> str:
+    return str(dashboard(app).query_one(selector, Static).render())
+
+
+def profiles(*names: str) -> list[Profile]:
+    return [Profile(name=name, model=f"{name}-model") for name in names]
+
+
+def one_gpu() -> HardwareSample:
+    gpu = GpuSample(0, "NVIDIA GeForce RTX 3090", 87.0, 18 * GIB, 24 * GIB, 71.0, 350.0, {})
+    return HardwareSample(1.0, 23.0, 13 * GIB, 32 * GIB, None, (gpu,))
+
+
+def ready_machine(fakes: FakeServices) -> None:
+    """An install, a model file and the profiles `smol` and `fast`; `smol` runs."""
+    fakes.installs.installs = [Install.model_construct(id="b1-cpu")]
+    fakes.files.entries = [_entry()]
+    fakes.profiles.profiles = profiles("smol", "fast")
+    fakes.servers.servers = ServerList([make_managed("smol", 8161)], [], [])
+    fakes.servers.stats = [make_stats("smol", port=8161)]
+    fakes.servers.hardware = one_gpu()
+    fakes.servers.logs = {"smol": ["smol line 1", "smol line 2"], "fast": ["fast line 1"]}
+
+
+def _entry() -> ModelEntry:
+    model = ModelFile.model_construct(alias="smol-model", kind="model")
+    return ModelEntry(model, Path("smol.gguf"), "ok")
+
+
+async def test_the_list_shows_running_first_then_profiles_then_external(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.servers.servers = ServerList(
+        [make_managed("smol", 8161)], [make_external(4412, 9000)], []
+    )
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: len(table(app).keys) == 3)
+        assert table(app).keys == ["p:smol", "p:fast", "x:4412"]
+        await wait_until(pilot, lambda: cell_texts(app, "p:smol")[4] == "42.0")
+        smol = cell_texts(app, "p:smol")
+        assert smol[:4] == ["● ready", "smol", "8161", "smol"]
+        assert smol[5].startswith("1m ")
+        assert cell_texts(app, "p:fast")[:2] == ["○ stopped", "fast"]
+        assert cell_texts(app, "x:4412")[:3] == ["◌ external", "pid 4412", "9000"]
+
+
+async def test_a_loading_server_and_a_server_that_does_not_answer(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.servers.servers = ServerList(
+        [make_managed("smol", 8161), make_managed("fast", 8162, pid=4001, state="not responding")],
+        [],
+        [],
+    )
+    fakes.servers.stats = [
+        make_stats("smol", port=8161, reason="loading", generated=None),
+        make_stats("fast", port=8162, pid=4001, reason="no answer", generated=None),
+    ]
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: cell_texts(app, "p:smol")[0] == "● loading")
+        assert cell_texts(app, "p:fast")[0] == "✗ no answer"
+        assert cell_texts(app, "p:fast")[4] == "n/a"
+
+
+async def test_the_selection_drives_the_chart_and_the_log(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.servers.servers = ServerList(
+        [make_managed("fast", 8162, pid=4001), make_managed("smol", 8161)], [], []
+    )
+    fakes.servers.stats = [
+        make_stats("fast", port=8162, pid=4001, generated=10.0),
+        make_stats("smol", port=8161, generated=99.0),
+    ]
+    async with run_tui() as (app, pilot):
+        chart = dashboard(app).query_one("#tokens", LineChart)
+        await wait_until(pilot, lambda: bool(chart.series) and bool(chart.series[0].values))
+        assert chart.series[0].values[-1] == 10.0
+        await wait_until(pilot, lambda: [name for name, _ in fakes.servers.follows] == ["fast"])
+        log = dashboard(app).query_one("#log", Log)
+        await wait_until(pilot, lambda: "fast line 1" in log.lines)
+
+        await pilot.press("down")
+        await wait_until(pilot, lambda: chart.series[0].values[-1] == 99.0)
+        assert "smol" in str(dashboard(app).query_one("#tokens-panel").border_title)
+        await wait_until(pilot, lambda: "smol line 2" in log.lines)
+        assert "fast line 1" not in log.lines
+        # The follow of the row before ended when the selection changed.
+        assert fakes.servers.follows[0][1].is_set()
+        assert not fakes.servers.follows[-1][1].is_set()
+
+
+async def test_start_waits_with_loading_then_reports_ready(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.servers.hold_start = True
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: "p:fast" in table(app).keys)
+        table(app).select_key("p:fast")
+        await pilot.pause()
+        await pilot.press("s")
+        await wait_until(pilot, lambda: fakes.servers.called("start") == ["fast"])
+        await wait_until(pilot, lambda: cell_texts(app, "p:fast")[0] == "● loading")
+        assert cell_texts(app, "p:fast")[5].endswith("s")
+        fakes.servers.release_start.set()
+        await wait_until(pilot, lambda: "fast" not in dashboard(app)._pending)  # pyright: ignore[reportPrivateUsage]
+        # A notification reaches the app as a message, a moment after the call.
+        await wait_until(
+            pilot,
+            lambda: any("'fast' is ready at http://127.0.0.1:8080/v1" in t for t in notices(app)),
+        )
+
+
+async def test_a_start_that_exits_shows_the_last_log_lines(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.servers.start_outcome = StartOutcome(
+        "exited", "", exit_code=1, log_tail=("error: model is broken", "exiting")
+    )
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: "p:fast" in table(app).keys)
+        table(app).select_key("p:fast")
+        await pilot.pause()
+        await pilot.press("s")
+        await wait_until(pilot, lambda: isinstance(app.screen, StartFailedDialog))
+        text = "\n".join(str(widget.render()) for widget in app.screen.query(Static))
+        assert "'fast' stopped before it was ready (exit code 1)." in text
+        assert "error: model is broken" in text
+        await pilot.press("escape")
+        await wait_until(pilot, lambda: cell_texts(app, "p:fast")[0] == "✗ failed")
+
+
+async def test_a_start_error_shows_the_message_and_hint(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.servers.start_error = YyamaError("The port 8162 is in use.", "Give another port.")
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: "p:fast" in table(app).keys)
+        table(app).select_key("p:fast")
+        await pilot.pause()
+        await pilot.press("s")
+        await wait_until(pilot, lambda: isinstance(app.screen, StartFailedDialog))
+        text = "\n".join(str(widget.render()) for widget in app.screen.query(Static))
+        assert "The port 8162 is in use." in text
+        assert "Give another port." in text
+        # l in the dialog opens the large log of that profile.
+        await pilot.press("l")
+        await wait_until(pilot, lambda: dashboard(app).has_class(LARGE_LOG))
+
+
+async def test_stop_of_a_loading_server_ends_the_wait_without_a_failure(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.servers.hold_start = True
+    fakes.servers.stop_result = StopResult("fast", 4001, "stopped", False, "")
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: "p:fast" in table(app).keys)
+        table(app).select_key("p:fast")
+        await pilot.pause()
+        await pilot.press("s")
+        await wait_until(pilot, lambda: len(fakes.servers.start_cancels) == 1)
+        await wait_until(pilot, lambda: cell_texts(app, "p:fast")[0] == "● loading")
+        await pilot.press("x")
+        await wait_until(pilot, lambda: fakes.servers.called("stop") == ["fast"])
+        assert fakes.servers.start_cancels[0].is_set()
+        await wait_until(pilot, lambda: "fast" not in dashboard(app)._pending)  # pyright: ignore[reportPrivateUsage]
+        await pilot.pause(0.05)
+        assert not isinstance(app.screen, StartFailedDialog)
+        assert cell_texts(app, "p:fast")[0] == "○ stopped"
+
+
+async def test_quit_ends_the_wait_and_the_follow_and_stops_no_server(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.servers.hold_start = True
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: "p:fast" in table(app).keys)
+        app.navigation.go("dashboard", StartProfileTask("fast"))
+        await wait_until(pilot, lambda: len(fakes.servers.start_cancels) == 1)
+        await wait_until(pilot, lambda: bool(fakes.servers.follows))
+        await pilot.press("q")
+        await pilot.pause()
+    assert fakes.servers.start_cancels[0].is_set()
+    assert all(cancel.is_set() for _, cancel in fakes.servers.follows)
+    assert fakes.servers.called("stop") == []
+    assert fakes.servers.closed
+
+
+async def test_stop_of_a_managed_server_asks_nothing(run_tui: RunTui, fakes: FakeServices) -> None:
+    ready_machine(fakes)
+    fakes.servers.stop_result = StopResult("smol", 4000, "stopped", False, "")
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: table(app).keys[:1] == ["p:smol"])
+        await wait_until(pilot, lambda: dashboard(app).check_action("stop", ()) is True)
+        await pilot.press("x")
+        await wait_until(pilot, lambda: fakes.servers.called("stop") == ["smol"])
+        assert not isinstance(app.screen, ConfirmDialog)
+
+
+async def test_stop_of_an_external_server_asks_and_respects_no(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.servers.servers = ServerList([], [make_external(4412, 9000)], [])
+    fakes.servers.stats = []
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: "x:4412" in table(app).keys)
+        table(app).select_key("x:4412")
+        await pilot.pause()
+        await pilot.press("x")
+        await wait_until(pilot, lambda: isinstance(app.screen, ConfirmDialog))
+        await pilot.press("n")
+        await pilot.pause(0.05)
+        assert fakes.servers.called("stop_external") == []
+        await pilot.press("x")
+        await wait_until(pilot, lambda: isinstance(app.screen, ConfirmDialog))
+        await pilot.press("y")
+        await wait_until(pilot, lambda: fakes.servers.called("stop_external") == [4412])
+        assert fakes.servers.called("stop") == []
+
+
+async def test_start_profile_task_from_the_profiles_tab(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui() as (app, pilot):
+        await pilot.press("4")
+        app.navigation.go("dashboard", StartProfileTask("fast"))
+        await wait_until(pilot, lambda: fakes.servers.called("start") == ["fast"])
+        assert app.current_mode == "dashboard"
+        assert dashboard(app)._selected_key == "p:fast"  # pyright: ignore[reportPrivateUsage]
+
+
+async def test_the_picker_starts_another_profile_or_replaces_the_server(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.servers.stop_result = StopResult("smol", 4000, "stopped", False, "")
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: table(app).keys == ["p:smol", "p:fast"])
+        await pilot.press("p")
+        await wait_until(pilot, lambda: isinstance(app.screen, ProfilePicker))
+        await pilot.press("enter")
+        await wait_until(pilot, lambda: fakes.servers.called("start") == ["fast"])
+        assert fakes.servers.called("stop") == []
+
+        table(app).select_key("p:smol")
+        await pilot.pause()
+        await pilot.press("p")
+        await wait_until(pilot, lambda: isinstance(app.screen, ProfilePicker))
+        await pilot.press("r")
+        await wait_until(pilot, lambda: fakes.servers.called("stop") == ["smol"])
+        await wait_until(pilot, lambda: fakes.servers.called("start") == ["fast", "fast"])
+
+
+async def test_the_checklist_names_each_missing_step_and_its_tab(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: "Install llama.cpp" in static_text(app, "#tokens-empty"))
+        text = static_text(app, "#tokens-empty")
+        assert "✗ Install llama.cpp: tab llama.cpp (key 5)." in text
+        assert "✗ Download a model: tab Hugging Face (key 2)." in text
+        assert "✗ Make a profile: tab Profiles (key 4)." in text
+
+
+async def test_the_checklist_marks_done_steps_and_goes_when_all_exist(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    fakes.installs.installs = [Install.model_construct(id="b1-cpu")]
+    async with run_tui() as (app, pilot):
+        await wait_until(
+            pilot, lambda: "✓ llama.cpp is installed." in static_text(app, "#tokens-empty")
+        )
+        fakes.files.entries = [_entry()]
+        fakes.profiles.profiles = profiles("fast")
+        # A return to the tab reads what a start needs again.
+        await pilot.press("3", "1")
+        await wait_until(pilot, lambda: "No server is running" in static_text(app, "#tokens-empty"))
+        assert "✗" not in static_text(app, "#tokens-empty")
+
+
+async def test_missing_values_show_n_a_and_no_gpu_is_one_line(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.servers.hardware = HardwareSample(1.0, None, None, None, None, ())
+    async with run_tui() as (app, pilot):
+        panel = dashboard(app).query_one(HardwarePanel)
+        await wait_until(pilot, lambda: "no NVIDIA GPU" in static_text(app, "#gpu-note"))
+        assert panel.query_one("#cpu", SparklinePanel).value_text == "n/a"
+        assert panel.query_one("#ram", SparklinePanel).value_text == "n/a"
+        assert panel.gpu_groups == []
+        figures = static_text(app, "#figures")
+        assert "VRAM n/a" in figures
+        assert "http://127.0.0.1:8161/v1" in figures
+
+
+async def test_each_gpu_has_its_group_with_its_values(run_tui: RunTui, fakes: FakeServices) -> None:
+    ready_machine(fakes)
+    second = GpuSample(1, "NVIDIA RTX A4000", None, 2 * GIB, 16 * GIB, 40.0, None, {})
+    hardware = one_gpu()
+    fakes.servers.hardware = HardwareSample(
+        1.0, 23.0, 13 * GIB, 32 * GIB, None, (*hardware.gpus, second)
+    )
+    async with run_tui() as (app, pilot):
+        panel = dashboard(app).query_one(HardwarePanel)
+        await wait_until(pilot, lambda: len(panel.gpu_groups) == 2)
+        await pilot.pause(0.05)
+        first, other = panel.gpu_groups
+        assert first.title_text() == "GPU 0  RTX 3090  power 350 W"
+        assert other.title_text() == "GPU 1  RTX A4000  power n/a"
+        assert other.query_one(".gpu-load", SparklinePanel).value_text == "n/a"
+        assert first.query_one(".gpu-vram", SparklinePanel).value_text == "75% 18.0/24.0 GiB"
+        assert panel.query_one("#ram", SparklinePanel).value_text == "41% 13.0/32.0 GiB"
+        assert isinstance(first, GpuGroup)
+
+
+async def test_the_narrow_layout_stacks_and_hides_the_log_first(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui(size=(80, 24)) as (app, pilot):
+        screen = dashboard(app)
+        await wait_until(pilot, lambda: table(app).keys[:1] == ["p:smol"])
+        assert screen.has_class("-narrow")
+        servers = screen.query_one("#servers-panel").region
+        tokens = screen.query_one("#tokens-panel").region
+        hardware = screen.query_one("#hardware-panel").region
+        assert tokens.y >= servers.bottom
+        assert hardware.x >= tokens.right
+        assert hardware.bottom <= 23
+        assert not screen.query_one("#log-panel").display
+        # The log is still one key away.
+        await pilot.press("l")
+        await pilot.pause()
+        assert screen.query_one("#log-panel").display
+        assert screen.query_one("#log-panel").region.height > 10
+
+
+async def test_the_large_log_follows_pauses_and_returns(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui() as (app, pilot):
+        screen = dashboard(app)
+        await wait_until(pilot, lambda: table(app).keys[:1] == ["p:smol"])
+        await wait_until(pilot, lambda: screen.check_action("view_log", ()) is True)
+        await pilot.press("l")
+        assert screen.has_class(LARGE_LOG)
+        assert not screen.query_one("#servers-panel").display
+        log = screen.query_one("#log", Log)
+        assert log.has_focus
+        assert "following" in str(screen.query_one("#log-panel").border_title)
+        await pilot.press("f")
+        assert not log.auto_scroll
+        assert "paused" in str(screen.query_one("#log-panel").border_title)
+        await pilot.press("escape")
+        assert not screen.has_class(LARGE_LOG)
+        assert log.auto_scroll
+
+
+async def test_the_url_dialog_shows_the_blocks_of_the_cli(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: dashboard(app).check_action("show_url", ()) is True)
+        await pilot.press("u")
+        await wait_until(pilot, lambda: isinstance(app.screen, ConnectionDialog))
+        text = "\n".join(str(widget.render()) for widget in app.screen.query(Static))
+        assert "OpenAI-compatible base URL: http://127.0.0.1:8161/v1" in text
+        assert '$env:OPENAI_BASE_URL = "http://127.0.0.1:8161/v1"' in text
+        assert 'export OPENAI_BASE_URL="http://127.0.0.1:8161/v1"' in text
+        await pilot.press("escape")
+        assert isinstance(app.screen, DashboardScreen)
+
+
+async def test_the_history_goes_on_while_another_tab_is_open(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui() as (app, pilot):
+        chart = dashboard(app).query_one("#tokens", LineChart)
+        await wait_until(pilot, lambda: bool(chart.series) and len(chart.series[0].values) >= 3)
+        await pilot.press("3")
+        before = fakes.servers.samples
+        await wait_until(pilot, lambda: fakes.servers.samples >= before + 5)
+        assert app.current_mode == "files"
+        await pilot.press("1")
+        await wait_until(pilot, lambda: len(chart.series[0].values) >= before + 5)
+        # One value per sample: no hole for the time on the Files tab.
+        values = chart.series[0].values
+        assert None not in values
+        assert len(values) >= before + 5
+
+
+async def test_a_sample_error_is_shown_once(run_tui: RunTui, fakes: FakeServices) -> None:
+    fakes.servers.sample_error = YyamaError("state.json is not valid.")
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: fakes.servers.samples >= 4)
+        await wait_until(pilot, lambda: "state.json is not valid." in notices(app))
+        await pilot.pause(0.1)
+        assert notices(app).count("state.json is not valid.") == 1
+
+
+async def test_actions_are_disabled_when_they_do_not_apply(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui() as (app, pilot):
+        screen = dashboard(app)
+        await wait_until(pilot, lambda: screen.check_action("stop", ()) is True)
+        assert screen.check_action("start", ()) is None
+        assert screen.check_action("toggle_follow", ()) is False
+        table(app).select_key("p:fast")
+        await pilot.pause()
+        assert screen.check_action("start", ()) is True
+        assert screen.check_action("stop", ()) is None
+        assert screen.check_action("show_url", ()) is None
+
+
+async def test_ascii_mode_draws_with_ascii_symbols(run_tui: RunTui, fakes: FakeServices) -> None:
+    ready_machine(fakes)
+    async with run_tui(ascii_mode=True) as (app, pilot):
+        await wait_until(pilot, lambda: cell_texts(app, "p:smol")[0] == "* ready")
+        assert cell_texts(app, "p:fast")[0] == "o stopped"
+        assert dashboard(app).has_class("-ascii")
