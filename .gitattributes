@@ -1,0 +1,4 @@
+# Store text files with LF, on every machine. Without this, a Windows checkout with
+# core.autocrlf gives "CRLF will be replaced by LF" warnings and mixed line endings.
+* text=auto eol=lf
+*.gguf binary
