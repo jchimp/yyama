@@ -1,6 +1,7 @@
 """A fake GitHub for the installer tests: the real asset names, small real archives, and an
 httpx transport. No request leaves the process."""
 
+import gzip
 import hashlib
 import io
 import tarfile
@@ -29,16 +30,26 @@ def default_files(name: str) -> dict[str, bytes]:
     return {"llama-server": b"server", "libllama.so": b"lib"}
 
 
+ARCHIVE_TIME = (2026, 1, 1, 0, 0, 0)
+"""The time stamp of every file in a test archive."""
+
+
 def make_archive(name: str, files: dict[str, bytes]) -> bytes:
     """Make a real .zip or .tar.gz. A .tar.gz puts the files in one top-level folder, as the
     real Linux and macOS assets do."""
+    # The same input must give the same bytes: the fake makes an archive once for the digest
+    # in the release data and again for the download. An archive holds a time stamp, so with
+    # the clock of the machine the two differ when a second passes between them.
     buffer = io.BytesIO()
     if name.endswith(".zip"):
         with zipfile.ZipFile(buffer, "w") as bundle:
             for path, data in files.items():
-                bundle.writestr(path, data)
+                bundle.writestr(zipfile.ZipInfo(path, date_time=ARCHIVE_TIME), data)
     else:
-        with tarfile.open(fileobj=buffer, mode="w:gz") as bundle:
+        with (
+            gzip.GzipFile(fileobj=buffer, mode="wb", mtime=0) as packed,
+            tarfile.open(fileobj=packed, mode="w") as bundle,
+        ):
             for path, data in files.items():
                 info = tarfile.TarInfo(f"llama-{REAL_TAG}/{path}")
                 info.size = len(data)
