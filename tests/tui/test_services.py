@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 
-from yyama.core.errors import YyamaError
 from yyama.core.paths import Paths
 from yyama.hf.pull import ProgressFn as PullProgressFn
 from yyama.hf.pull import PullProgress
@@ -13,7 +12,7 @@ from yyama.tui.services import hub as hub_module
 from yyama.tui.services import installs as installs_module
 from yyama.tui.services.hub import PullRequest, RealHub
 from yyama.tui.services.installs import InstallRequest, RealInstalls
-from yyama.tui.services.servers import UnavailableServers
+from yyama.tui.services.servers import RealServers
 from yyama.tui.transfers import TransferCancelledError, TransferContext, TransferProgress
 
 
@@ -50,13 +49,12 @@ def test_a_folder_setting_applies_to_the_next_call(paths: Paths, tmp_path: Path)
     assert services.files.models_dir() == other
 
 
-def test_the_servers_adapter_is_not_connected_yet(paths: Paths) -> None:
+def test_the_servers_adapter_is_the_real_one(paths: Paths) -> None:
     servers = build_services(paths).servers
-    assert isinstance(servers, UnavailableServers)
-    with pytest.raises(YyamaError, match="not available yet"):
-        servers.list_servers()
-    with pytest.raises(YyamaError, match="not available yet"):
-        servers.stop("fast")
+    assert isinstance(servers, RealServers)
+    # An empty data folder has no server records, so no process is looked at for them.
+    assert servers.list_servers().managed == []
+    servers.close()
 
 
 def test_install_maps_progress_and_phases(paths: Paths, monkeypatch: pytest.MonkeyPatch) -> None:

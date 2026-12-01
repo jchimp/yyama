@@ -1,3 +1,200 @@
-/* Styles of the Dashboard tab. ROADMAP row 11 fills this file.
-   Start every rule with DashboardScreen: Textual applies screen CSS to the whole app.
-   DashboardScreen.-narrow (under 100 columns) and DashboardScreen.-wide select the layout. */
+/* Styles of the Dashboard tab. Start every rule with DashboardScreen: Textual applies screen
+   CSS to the whole app.
+
+   Wide (100 columns or more): a grid of two columns. Left: the servers on top, the log below.
+   Right: the token chart over the hardware panel, over both rows.
+   Narrow: the panels stack: servers, then the token chart next to the hardware, then the
+   log. When the terminal is short (under 34 rows) the log panel is the first thing to go:
+   `l` still shows it on the whole body. */
+
+DashboardScreen > .screen-body {
+    padding: 0;
+}
+
+DashboardScreen .panel {
+    border: round $primary;
+    border-title-align: left;
+    border-title-color: $text-accent;
+    padding: 0 1;
+}
+
+DashboardScreen.-ascii .panel {
+    border: ascii $primary;
+}
+
+DashboardScreen #dash {
+    height: 1fr;
+}
+
+/* The left column is as wide as the five buttons need; from 140 columns it grows too. */
+DashboardScreen.-wide #dash,
+DashboardScreen.-xwide #dash {
+    layout: grid;
+    grid-size: 2 2;
+    grid-columns: 54 1fr;
+    grid-rows: auto 1fr;
+}
+
+DashboardScreen.-xwide #dash {
+    grid-columns: 2fr 3fr;
+}
+
+DashboardScreen.-wide #charts,
+DashboardScreen.-xwide #charts {
+    row-span: 2;
+}
+
+DashboardScreen #servers-panel {
+    height: auto;
+    padding: 0;
+}
+
+DashboardScreen #servers {
+    height: auto;
+    max-height: 12;
+    overflow-x: hidden;
+    padding-left: 1;
+    background: $surface;
+}
+
+DashboardScreen.-narrow #servers {
+    max-height: 7;
+}
+
+/* A button has one space at each side of its text already. */
+DashboardScreen #actions KeyButton {
+    margin-right: 0;
+}
+
+DashboardScreen #charts {
+    layout: vertical;
+    height: 1fr;
+}
+
+DashboardScreen #tokens-panel {
+    height: 1fr;
+    min-height: 9;
+}
+
+DashboardScreen #tokens {
+    min-height: 5;
+}
+
+DashboardScreen #tokens-empty {
+    height: 1fr;
+    color: $text-muted;
+    padding: 1 0 0 0;
+}
+
+DashboardScreen #figures {
+    height: auto;
+    color: $text-muted;
+}
+
+DashboardScreen #hardware-panel {
+    height: auto;
+}
+
+DashboardScreen .hw-row {
+    height: auto;
+}
+
+DashboardScreen .hw-row SparklinePanel {
+    width: 1fr;
+    margin-right: 1;
+}
+
+DashboardScreen .hw-row .gpu-vram {
+    width: 2fr;
+}
+
+DashboardScreen .gpu-title {
+    height: 1;
+    text-style: bold;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+}
+
+DashboardScreen #gpus {
+    height: auto;
+}
+
+DashboardScreen .gpu-group {
+    height: auto;
+    margin-top: 1;
+}
+
+DashboardScreen #gpu-note {
+    height: auto;
+    color: $text-muted;
+    margin-top: 1;
+}
+
+DashboardScreen #log-panel {
+    height: 1fr;
+    min-height: 5;
+}
+
+DashboardScreen #log {
+    height: 1fr;
+    background: $surface;
+    scrollbar-size-vertical: 1;
+}
+
+/* Narrow: servers on top; the token chart next to the hardware; the log under them. */
+DashboardScreen.-narrow #dash {
+    layout: vertical;
+}
+
+DashboardScreen.-narrow #charts {
+    layout: horizontal;
+    height: 1fr;
+    min-height: 12;
+}
+
+DashboardScreen.-narrow #hardware-panel {
+    width: 34;
+    height: 1fr;
+}
+
+DashboardScreen.-narrow .hw-row {
+    layout: vertical;
+}
+
+DashboardScreen.-narrow .hw-row SparklinePanel {
+    width: 1fr;
+    margin-right: 0;
+}
+
+DashboardScreen.-narrow .gpu-group {
+    margin-top: 0;
+}
+
+DashboardScreen.-narrow #gpu-note {
+    margin-top: 0;
+}
+
+DashboardScreen.-narrow #log-panel {
+    height: 10;
+}
+
+DashboardScreen.-narrow.-short #log-panel {
+    display: none;
+}
+
+/* The large log: the log fills the body; the other panels wait behind it. */
+DashboardScreen.-log-large #dash {
+    layout: vertical;
+}
+
+DashboardScreen.-log-large #servers-panel,
+DashboardScreen.-log-large #charts {
+    display: none;
+}
+
+/* `.-short` too: it must win over the rule that hides the log of a short narrow screen. */
+DashboardScreen.-log-large #log-panel,
+DashboardScreen.-log-large.-short #log-panel {
+    display: block;
+    height: 1fr;
+}

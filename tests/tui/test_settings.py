@@ -32,6 +32,10 @@ async def open_tab(pilot: Pilot[None], app: YyamaApp) -> SettingsScreen:
     assert isinstance(screen, SettingsScreen)
     # The first read has ended when the home line is filled.
     await wait_until(pilot, lambda: "Version:" in text_of(app, "#installation"))
+    # The tab reads once at mount and once when it is shown. A change that a test makes
+    # between the two reads would be put back by the second one.
+    await wait_until(pilot, lambda: not screen._loading)
+    await pilot.pause()
     return screen
 
 
@@ -210,6 +214,8 @@ async def test_the_theme_applies_at_once_and_is_stored(
         before = app.theme_variables["background"]
         choice(app, "theme").value = "light"
         await wait_until(pilot, lambda: fakes.settings.stored_theme == "light")
+        # The fake stores in the worker thread; the screen shows the result a moment later.
+        await wait_until(pilot, lambda: "Theme: light" in text_of(app, "#status"))
         assert app.yyama_theme == "light"
         assert app.theme == "textual-light"
         assert app.theme_variables["background"] != before
@@ -217,7 +223,7 @@ async def test_the_theme_applies_at_once_and_is_stored(
         assert text_of(app, "#status-theme") == ""
         choice(app, "theme").value = "dark"
         await wait_until(pilot, lambda: fakes.settings.stored_theme == "dark")
-        assert app.theme == "textual-dark"
+        await wait_until(pilot, lambda: app.theme == "textual-dark")
 
 
 async def test_a_default_install_is_saved_when_chosen_and_unset_when_cleared(
@@ -259,6 +265,7 @@ async def test_unset_returns_a_setting_to_its_default_by_button_and_by_key(
         await pilot.click("#unset-models_dir")
         await wait_until(pilot, lambda: ("unset", "models_dir") in fakes.settings.calls)
         await wait_until(pilot, lambda: field(app, "models_dir").value == "home/models")
+        await wait_until(pilot, lambda: "1 of 3 model records" in text_of(app, "#status"))
         assert text_of(app, "#status-models_dir") == "(default)"
         assert "1 of 3 model records" in text_of(app, "#status")
         assert app.screen.query_one("#unset-models_dir", Button).disabled

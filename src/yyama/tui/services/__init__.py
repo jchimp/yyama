@@ -16,7 +16,7 @@ from yyama.tui.services.hardware import HardwareService, RealHardware
 from yyama.tui.services.hub import HubService, RealHub
 from yyama.tui.services.installs import InstallsService, RealInstalls
 from yyama.tui.services.profiles import ProfilesService, RealProfiles
-from yyama.tui.services.servers import ServersService, UnavailableServers
+from yyama.tui.services.servers import RealServers, ServersService
 from yyama.tui.services.settings import RealSettings, SettingsService
 
 
@@ -50,13 +50,14 @@ def build_services(paths: Paths) -> Services:
     def current_paths() -> Paths:
         return load_paths(home)
 
+    hardware = RealHardware()
     return Services(
         installs=RealInstalls(current_paths),
         files=RealFiles(current_paths),
         profiles=RealProfiles(current_paths),
         hub=RealHub(current_paths),
-        hardware=RealHardware(),
-        # ROADMAP row 11: replace with the adapter over `yyama.server`.
-        servers=UnavailableServers(),
+        hardware=hardware,
+        # One hardware reader for both: it keeps the CPU meter between two samples.
+        servers=RealServers(current_paths, hardware=hardware.sample),
         settings=RealSettings(home),
     )

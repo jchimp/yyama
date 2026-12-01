@@ -10,6 +10,7 @@ from textual.pilot import Pilot
 from tests.tui.fakes import FakeServices
 from yyama.core.schemas import ThemeName
 from yyama.tui.app import YyamaApp
+from yyama.tui.screens.dashboard import DashboardScreen
 
 type RunTui = Callable[..., AbstractAsyncContextManager[tuple[YyamaApp, Pilot[None]]]]
 """`run_tui(size=(120, 40), ascii_mode=False, theme="dark")`, used with `async with`."""
@@ -37,6 +38,7 @@ def run_tui(fakes: FakeServices) -> RunTui:
         app = YyamaApp(fakes.services(), ascii_mode=ascii_mode, theme=theme)
         async with app.run_test(size=size) as pilot:
             await pilot.pause()
+            await _wait_for_start(app, pilot)
             try:
                 yield app, pilot
             finally:
@@ -44,6 +46,23 @@ def run_tui(fakes: FakeServices) -> RunTui:
                 fakes.release_all()
 
     return run
+
+
+async def _wait_for_start(app: YyamaApp, pilot: Pilot[None]) -> None:
+    """Let the Dashboard end the reads of its start before a test does its first step.
+
+    The Dashboard is the first tab, so its first sample, list read and setup read run in every
+    test. A test that presses a key at once would race with them. A test that blocks a fake on
+    purpose never gets a settled Dashboard, so this wait gives up without an error.
+    """
+    screen = app.screen
+    if not isinstance(screen, DashboardScreen):
+        return
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 2.0
+    while not screen.settled and loop.time() < deadline:
+        await pilot.pause(0.02)
+    await pilot.pause()
 
 
 async def wait_until(
