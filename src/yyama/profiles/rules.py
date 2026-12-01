@@ -34,6 +34,7 @@ from yyama.core.store import (
     update_config,
     write_profile,
 )
+from yyama.server.liveness import live_servers
 
 
 class Keep(Enum):
@@ -110,8 +111,8 @@ class ProfileRow:
     Attributes:
         profile: The profile.
         is_default: True when `default_profile` of the config names it.
-        running: True when `state.json` has a server of this name. The record is taken as
-            stored: whether the process is alive is checked by the server feature.
+        running: True when a live server of this name is recorded. Records of servers
+            that ended are removed on the way (`yyama.server.liveness.live_servers`).
     """
 
     profile: Profile
@@ -172,7 +173,9 @@ def _validated(data: Mapping[str, object], context: str) -> Profile:
 
 
 def _running_servers(paths: Paths) -> list[RunningServer]:
-    return open_stores(paths).state.read().servers
+    # Not a plain read of state.json: the record of a crashed server must not block a
+    # rename or a delete, or show as running.
+    return live_servers(paths)
 
 
 def assert_profile_not_running(paths: Paths, name: str, action: str) -> None:
@@ -188,7 +191,7 @@ def assert_profile_not_running(paths: Paths, name: str, action: str) -> None:
         action: The verb for the message, for example "rename" or "delete".
 
     Raises:
-        YyamaError: A server in `state.json` has this name.
+        YyamaError: A live server has this name.
     """
     users = [server for server in _running_servers(paths) if server.name == name]
     if not users:
