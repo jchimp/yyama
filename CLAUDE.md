@@ -19,6 +19,9 @@ Run from the repository root.
 - The check, which must pass before a PR is opened:
   `uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest`
 
+Development uses Python 3.12, the oldest version that the project supports
+(`.python-version`), so the check finds code that needs a newer one.
+
 There is no CI. Run the check on the Windows workstation. Nothing tests Linux automatically,
 so do not write code that only one of the two can run.
 
