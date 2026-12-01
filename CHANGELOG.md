@@ -17,3 +17,14 @@ Rules for this file (release scripts read it, so keep the structure exact):
   the bullets of that wave (see `ROADMAP.md`).
 
 ## [Unreleased]
+
+### Added
+
+- `config get`, `config set` and `config unset` for the folders of the installs and the
+  models, the theme, the default install, the default profile and the first port. (#2)
+- `profile list`, `show`, `create`, `edit`, `rename`, `rm` and `default`, and `list`, to
+  keep a model and its `llama-server` settings as a profile. (#4)
+- `files`, `files show`, `files rename` and `files rm` for the local GGUF files. `files`
+  finds files that you copied into the models folder. (#5)
+- `llama install`, `llama list`, `llama use` and `llama rm` to download and manage
+  prebuilt llama.cpp releases. The backend (CUDA, Vulkan, CPU, Metal) is detected. (#6)

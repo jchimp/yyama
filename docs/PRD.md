@@ -103,6 +103,8 @@ then Start. The Dashboard then shows the server and its charts.
 - Files go to `models/<user>/<repo>/<file>`. This is a plain folder, not the Hugging Face
   cache.
 - `HF_TOKEN`, when set, gives access to gated and private repositories.
+- Check the SHA-256 of every downloaded file when Hugging Face gives one. Delete a file
+  with a wrong hash.
 - Use the `huggingface_hub` library for all of this.
 
 ### 4.3 Files (`files ...`)
@@ -160,7 +162,8 @@ then Start. The Dashboard then shows the server and its charts.
 ### 4.6 Statistics (`stats`)
 
 - `stats [--watch] [--json]`: token rates per server, CPU, RAM, and per GPU: load, VRAM used
-  and total, temperature, and VRAM per server process.
+  and total, temperature, and VRAM per server process. On Windows, NVML gives no VRAM per
+  process (a limit of the Windows display driver model), so that value shows `n/a` there.
 - Token rates come from the Prometheus `/metrics` endpoint of `llama-server`: prompt tokens
   per second, generated tokens per second, requests in work.
 - Hardware comes from `psutil` and from NVML (`nvidia-ml-py`).
@@ -351,7 +354,7 @@ core ── installer ──┐
 | Install | `npm install -g` | `uv tool install` |
 | Hugging Face client | Own code | `huggingface_hub` |
 | GGUF parser | Own code | `gguf` |
-| GPU statistics | Text of `nvidia-smi` | NVML. VRAM per process and temperature also on Windows. |
+| GPU statistics | Text of `nvidia-smi` | NVML. GPU temperature and power also on Windows. VRAM per process on Linux only. |
 | Charts | Block characters | Line chart with axes, and sparklines |
 | Profile and config files | JSON | TOML |
 | Profile suggestions | None | Context size and GPU layers from GGUF metadata and free VRAM |
@@ -364,14 +367,13 @@ field means the `llama-server` default, relative paths in records, confirmation 
 
 ## 8. Risks
 
-- **Cancel of a download.** `huggingface_hub` downloads in a blocking call. A cancel from the
-  TUI needs a download in a worker that can be stopped (a thread with a stop check in the
-  progress callback, or a child process). The Hugging Face phase must prove that cancel and
-  resume work.
+- **Cancel and resume of a download.** Solved in the Hugging Face phase, with a cost.
+  `hf_hub_download`, the usual function of `huggingface_hub`, cannot be cancelled and does
+  not resume. `yyama` uses the lower-level functions `get_hf_file_metadata` and `http_get`
+  of the same library and keeps its own partial file. `http_get` is not in the top-level
+  list of the library, so a library update can move it; a test fails when that happens.
 - **llama.cpp changes.** Release asset names and flag names change between releases. The
   asset rules and the flag catalog each name the release that they were checked against.
-- **`gguf` reads slowly on very large files.** The metadata is read once, at pull or at scan,
-  and stored in the record.
 - **Linux is not the build machine.** The author tests Linux by hand after each wave.
 
 ## 9. Done for version 0.1.0
