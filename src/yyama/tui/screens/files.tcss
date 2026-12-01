@@ -1,3 +1,100 @@
-/* Styles of the Files tab. ROADMAP row 13 fills this file.
-   Start every rule with FilesScreen: Textual applies screen CSS to the whole app.
-   FilesScreen.-narrow (under 100 columns) and FilesScreen.-wide select the layout. */
+/* The Files tab. FilesScreen.-narrow (under 100 columns) stacks the panels. */
+
+FilesScreen #summary {
+    height: 1;
+    color: $text-muted;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+    margin-bottom: 1;
+}
+
+FilesScreen #panels {
+    height: 1fr;
+}
+
+FilesScreen #files-panel {
+    width: 2fr;
+    height: 100%;
+    border: round $primary;
+    border-title-color: $text-accent;
+    border-title-style: bold;
+}
+
+FilesScreen #files-panel:focus-within {
+    border: round $accent;
+}
+
+FilesScreen #files {
+    height: 1fr;
+    background: transparent;
+}
+
+FilesScreen #empty {
+    height: 1fr;
+    padding: 1 2;
+}
+
+FilesScreen #details {
+    width: 1fr;
+    min-width: 44;
+    max-width: 60;
+    height: 100%;
+    border: round $primary;
+    border-title-color: $text-accent;
+    border-title-style: bold;
+    padding: 0 1;
+}
+
+FilesScreen #details-grid {
+    grid-size: 2;
+    grid-columns: 10 1fr;
+    grid-gutter: 0 1;
+    grid-rows: auto;
+    height: auto;
+}
+
+FilesScreen .field-label {
+    color: $text-muted;
+}
+
+FilesScreen .field-value {
+    width: 100%;
+    height: auto;
+}
+
+FilesScreen #details-empty {
+    color: $text-muted;
+}
+
+FilesScreen #actions {
+    margin-top: 1;
+}
+
+FilesScreen.-narrow #panels {
+    layout: vertical;
+}
+
+FilesScreen.-narrow #files-panel {
+    width: 100%;
+    height: 1fr;
+}
+
+FilesScreen.-narrow #details {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    height: 10;
+}
+
+FilesScreen.-narrow #actions {
+    margin-top: 0;
+}
+
+FilesScreen.-ascii #files-panel,
+FilesScreen.-ascii #details {
+    border: ascii $primary;
+}
+
+FilesScreen.-ascii #files-panel:focus-within {
+    border: ascii $accent;
+}

@@ -18,7 +18,19 @@ from yyama.files.records import (
     rename_model,
 )
 from yyama.files.scan import ScanResult, scan
+from yyama.files.usage import FileUsage, ensure_not_in_use, find_users
 from yyama.tui.services.common import PathsSource
+
+# The screen imports these types from here: a screen does not import a feature module.
+__all__ = [
+    "FileUsage",
+    "FilesService",
+    "ModelEntry",
+    "RealFiles",
+    "RemovalPlan",
+    "RenameResult",
+    "ScanResult",
+]
 
 
 class FilesService(Protocol):
@@ -72,6 +84,25 @@ class FilesService(Protocol):
         """
         ...
 
+    def usage(self, alias: str) -> FileUsage:
+        """List the profiles and running servers that name an alias.
+
+        Raises:
+            YyamaError: `state.json` is not valid.
+        """
+        ...
+
+    def plan_removable(self, alias: str) -> RemovalPlan:
+        """Like `plan_removal`, but raise when a profile or a running server uses the file.
+
+        Call it before the question, so that a file in use is refused with its users named.
+
+        Raises:
+            YyamaError: No record matches, or the alias is in use (the message names each
+                user, the hint says what to do first).
+        """
+        ...
+
     def remove(self, alias: str) -> RemovalPlan:
         """Delete the files and the record.
 
@@ -116,6 +147,17 @@ class RealFiles:
     def plan_removal(self, alias: str) -> RemovalPlan:
         """See `FilesService.plan_removal`."""
         return plan_removal(self._paths(), alias)
+
+    def usage(self, alias: str) -> FileUsage:
+        """See `FilesService.usage`."""
+        return find_users(self._paths(), alias)
+
+    def plan_removable(self, alias: str) -> RemovalPlan:
+        """See `FilesService.plan_removable`."""
+        paths = self._paths()
+        plan = plan_removal(paths, alias)
+        ensure_not_in_use(paths, plan.model.alias, "remove")
+        return plan
 
     def remove(self, alias: str) -> RemovalPlan:
         """See `FilesService.remove`."""

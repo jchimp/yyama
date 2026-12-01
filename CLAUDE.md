@@ -4,6 +4,7 @@ CLI and TUI to manage llama.cpp: installs, GGUF files, profiles and running `lla
 processes. Python and Textual.
 
 - Requirements and architecture: `docs/PRD.md`. Read it before you write code.
+- What `core/` gives a feature: `docs/CONTRACTS.md`. How to write a TUI screen: `docs/TUI.md`.
 - Build plan and status: `ROADMAP.md`.
 - Original request: `SPECS_v0.md`. `docs/PRD.md` overrides it.
 - Behavior reference: the TypeScript application `llamallama`, in `reference/llamallama/` of
@@ -80,7 +81,7 @@ slows every command. In workstation PowerShell, after the folder exists:
 Textual, in `src/yyama/tui/`.
 
 - One module or folder per tab under `tui/screens/`.
-- A screen gets every outside-world function from the services object (`tui/services.py`), so
+- A screen gets every outside-world function from the services object (`tui/services/`, one module per feature), so
   a test can render it with fake data. A screen does not import a feature module directly.
 - Slow work (network, download, sampling, file scan) runs in a Textual worker.
 - State that must live longer than a screen (a download in work) is in the application or in

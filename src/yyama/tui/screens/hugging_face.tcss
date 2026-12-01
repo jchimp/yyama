@@ -1,3 +1,90 @@
-/* Styles of the Hugging Face tab. ROADMAP row 12 fills this file.
+/* Styles of the Hugging Face tab.
    Start every rule with HuggingFaceScreen: Textual applies screen CSS to the whole app.
-   HuggingFaceScreen.-narrow (under 100 columns) and HuggingFaceScreen.-wide select the layout. */
+   HuggingFaceScreen.-narrow (under 100 columns) shows one panel at a time: the results, and
+   the files of a repository once one is open (class -detail). HuggingFaceScreen.-wide shows
+   both side by side. HuggingFaceScreen.-ascii is set by the screen in the ASCII mode: a rule
+   that starts with App.-ascii is refused by the test of the screen CSS files. */
+
+HuggingFaceScreen #search {
+    height: 3;
+    border: round $primary;
+    border-title-color: $text-accent;
+    padding: 0 1;
+}
+
+HuggingFaceScreen #search:focus {
+    border: round $accent;
+}
+
+HuggingFaceScreen #panels {
+    height: 1fr;
+}
+
+HuggingFaceScreen .panel {
+    border: round $primary;
+    border-title-color: $text-accent;
+    padding: 0 1;
+}
+
+HuggingFaceScreen .panel:focus-within {
+    border: round $accent;
+}
+
+HuggingFaceScreen #results-panel,
+HuggingFaceScreen #files-panel {
+    width: 1fr;
+    height: 1fr;
+}
+
+HuggingFaceScreen #pull-panel {
+    height: auto;
+}
+
+HuggingFaceScreen .note {
+    color: $text-muted;
+    height: auto;
+}
+
+HuggingFaceScreen #file-detail {
+    height: auto;
+    color: $text-muted;
+}
+
+HuggingFaceScreen DataTable {
+    height: 1fr;
+    background: transparent;
+}
+
+HuggingFaceScreen.-wide #results-panel {
+    width: 3fr;
+}
+
+HuggingFaceScreen.-wide #files-panel {
+    width: 2fr;
+}
+
+HuggingFaceScreen.-narrow #files-panel {
+    display: none;
+}
+
+HuggingFaceScreen.-narrow.-detail #files-panel {
+    display: block;
+}
+
+HuggingFaceScreen.-narrow.-detail #results-panel {
+    display: none;
+}
+
+HuggingFaceScreen ActionBar {
+    height: 1;
+}
+
+HuggingFaceScreen.-ascii #search,
+HuggingFaceScreen.-ascii .panel {
+    border: ascii $primary;
+}
+
+HuggingFaceScreen.-ascii #search:focus,
+HuggingFaceScreen.-ascii .panel:focus-within {
+    border: ascii $accent;
+}

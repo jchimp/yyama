@@ -8,10 +8,11 @@ import threading
 from dataclasses import dataclass
 from typing import Protocol
 
+from yyama.core.store import open_stores
 from yyama.hf.browse import list_repo_entries, search_repos
 from yyama.hf.files import RepoEntry
 from yyama.hf.model import DEFAULT_SEARCH_LIMIT, HubClient, SearchHit
-from yyama.hf.pull import PullProgress, PullResult, pull_model
+from yyama.hf.pull import PullProgress, PullResult, default_pull_alias, local_model_path, pull_model
 from yyama.tui.services.common import PathsSource
 from yyama.tui.transfers import TransferContext, TransferProgress
 
@@ -57,6 +58,30 @@ class HubService(Protocol):
         """
         ...
 
+    def local_models(self, repo: str) -> dict[str, str]:
+        """Find the files of a repository that are in the models folder already.
+
+        Returns:
+            The path in the repository of each file that has a record, with its alias. For a
+            model in parts, the path is that of the first part.
+
+        Raises:
+            YyamaError: The record file cannot be read.
+        """
+        ...
+
+    def pull_alias(self, repo: str, file: str) -> str:
+        """Return the alias that a pull of a file gets: that of its record, or a free new one.
+
+        Args:
+            repo: `user/repo`.
+            file: Path of the file in the repository.
+
+        Raises:
+            YyamaError: The file name is not safe, or the record file cannot be read.
+        """
+        ...
+
     def pull(self, request: PullRequest, context: TransferContext) -> PullResult:
         """Download a model and register it. Run it as a transfer job (it blocks).
 
@@ -97,6 +122,21 @@ class RealHub:
     def repo_files(self, repo: str) -> tuple[str, list[RepoEntry]]:
         """See `HubService.repo_files`."""
         return list_repo_entries(self._hub(), repo)
+
+    def local_models(self, repo: str) -> dict[str, str]:
+        """See `HubService.local_models`."""
+        prefix = f"{repo}/"
+        records = open_stores(self._paths()).models.read().models
+        return {m.file[len(prefix) :]: m.alias for m in records if m.file.startswith(prefix)}
+
+    def pull_alias(self, repo: str, file: str) -> str:
+        """See `HubService.pull_alias`."""
+        record_file = local_model_path(repo, file)
+        records = open_stores(self._paths()).models.read().models
+        known = next((m for m in records if m.file == record_file), None)
+        if known is not None:
+            return known.alias
+        return default_pull_alias(repo, file, [m.alias for m in records])
 
     def pull(self, request: PullRequest, context: TransferContext) -> PullResult:
         """See `HubService.pull`."""
