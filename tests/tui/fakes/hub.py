@@ -22,6 +22,8 @@ class FakeHub:
         self.hits: list[SearchHit] = []
         self.repos: dict[str, list[RepoEntry]] = {}
         self.calls: list[tuple[str, object]] = []
+        self.local: dict[str, dict[str, str]] = {}
+        self.aliases: dict[str, str] = {}
         self.pull_total = 4 * 1024 * 1024
         self.started = threading.Event()
         self.release = threading.Event()
@@ -41,6 +43,14 @@ class FakeHub:
         if repo not in self.repos:
             raise YyamaError(f"The repository {repo} was not found.")
         return repo, list(self.repos[repo])
+
+    def local_models(self, repo: str) -> dict[str, str]:
+        self.calls.append(("local_models", repo))
+        return dict(self.local.get(repo, {}))
+
+    def pull_alias(self, repo: str, file: str) -> str:
+        self.calls.append(("pull_alias", (repo, file)))
+        return self.aliases.get(file, file.rsplit("/", 1)[-1].removesuffix(".gguf").lower())
 
     def pull(self, request: PullRequest, context: TransferContext) -> PullResult:
         self.calls.append(("pull", request))
