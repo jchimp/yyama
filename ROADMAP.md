@@ -17,19 +17,42 @@ starts when the wave before it is merged.
 | 7 | 1 | Hardware statistics | 2 | merged | CPU, RAM (`psutil`); GPU load, VRAM, temperature, VRAM per process (NVML); ring buffer; rate calculation |
 | 8 | 2 | Process manager | 3, 4, 5 | merged | `run`, `stop`, `ps`, `logs`; detached start, health check, free port, log rotation, dead server cleanup, external servers |
 | 9 | 2 | TUI shell | 2 to 7 | merged | Textual application, six tabs with placeholder screens, themes, `services.py`, shared widgets (chart, key buttons, dialogs, transfer bar), Pilot test helpers; `tui` command |
-| 10 | 3 | Server statistics | 7, 8 | in progress | Prometheus `/metrics` parser, sampler for servers and hardware; `stats`, `stats --watch` |
-| 11 | 3 | Dashboard screen | 7, 8, 9, 10 | in progress | Server list, token line chart, hardware sparklines, log panel, Start / Stop / Change profile / View log, list of what is missing on a new machine |
-| 12 | 3 | Hugging Face screen | 6, 9 | in progress | Search, repository file list, pull with progress that continues across tabs |
-| 13 | 3 | Files screen | 4, 9 | in progress | List, details, rename, remove |
-| 14 | 3 | Profiles screen | 5, 8, 9 | in progress | List, form with one field per common flag, suggestions for context size and GPU layers, default, start |
-| 15 | 3 | llama.cpp and Settings screens | 3, 9 | in progress | Installs: install, default, remove. Settings: folders, theme |
-| 16 | 4 | Integration and release 0.1.0 | all | todo | Manual test with a real `llama-server` on Windows; fixes; final `README.md`; version 0.1.0. Also: the flag catalog checked against a real `llama-server --help`; the progress lines of `llama install` when there are two archives; the confirmation question when the input is the null device on Windows (`core/console.py`) |
+| 10 | 3 | Server statistics | 7, 8 | merged | Prometheus `/metrics` parser, sampler for servers and hardware; `stats`, `stats --watch` |
+| 11 | 3 | Dashboard screen | 7, 8, 9, 10 | merged | Server list, token line chart, hardware sparklines, log panel, Start / Stop / Change profile / View log, list of what is missing on a new machine |
+| 12 | 3 | Hugging Face screen | 6, 9 | merged | Search, repository file list, pull with progress that continues across tabs |
+| 13 | 3 | Files screen | 4, 9 | merged | List, details, rename, remove |
+| 14 | 3 | Profiles screen | 5, 8, 9 | merged | List, form with one field per common flag, suggestions for context size and GPU layers, default, start |
+| 15 | 3 | llama.cpp and Settings screens | 3, 9 | merged | Installs: install, default, remove. Settings: folders, theme |
+| 16 | 4 | Integration and release 0.1.0 | all | in progress | Manual test with a real `llama-server` on Windows; fixes; final `README.md`; version 0.1.0. Also: the flag catalog checked against a real `llama-server --help`; the progress lines of `llama install` when there are two archives; the confirmation question when the input is the null device on Windows (`core/console.py`) |
 
 Row 11 is built on top of row 10, because the Dashboard reads its token rates from the
 sampler of row 10. Merge row 10 first. Row 11 also connects the real server functions to the
 TUI (`tui/services/servers.py`).
 
 First usable milestone: after row 8, `llama install`, `pull` and `run` work from the CLI.
+
+## Row 16: list of work
+
+Found in the reviews of waves 1 to 3. One pull request per line or small group.
+
+| Kind | Item | Status |
+|---|---|---|
+| Speed | The CLI and the TUI start slowly: every command imports all features (about 700 ms before it does anything) | in progress |
+| Bug | A TUI background worker that is cancelled before it starts never reports back (`tui/workers.py`) | in progress |
+| Bug | `docs/TUI.md` gives an ASCII style rule that the style test refuses | in progress |
+| Bug | Ctrl+X does not cancel a download while the cursor is in a text field | in progress |
+| Bug | The footer does not fit at 80 columns on the Profiles tab | in progress |
+| Bug | The Settings tab reads its settings twice when it opens | todo |
+| Bug | A confirmation question is asked when the input is the null device on Windows (`core/console.py`) | todo |
+| Polish | Details panels are too narrow at 120 columns (Files, llama.cpp); repository names are cut at 24 characters (Hugging Face) | todo |
+| Polish | The progress lines of `llama install` are mixed when there are two archives | todo |
+| Polish | Scroll bars and drop-down arrows are not ASCII in `--ascii` mode (drawn by Textual) | todo |
+| Check | VRAM used is 0.3 GiB above `nvidia-smi` | todo |
+| Check | The flag catalog against `llama-server --help` (20 of 23 flags loaded on a real server in row 8) | todo |
+| Speed | The test suite takes 3.5 minutes; each TUI test starts the whole application | todo |
+| Test | Manual checks of every screen in Windows Terminal, by the author | in progress |
+| Test | One run of the whole flow on a Linux server, by the author | todo |
+| Release | Final `README.md`, version 0.1.0, changelog section | todo |
 
 ## Records during the first build
 
