@@ -27,7 +27,7 @@ async def test_the_app_starts_on_the_dashboard_with_six_tabs(run_tui: RunTui) ->
         assert isinstance(app.screen, DashboardScreen)
         labels = [label.tab_id for label in app.screen.query(TabLabel)]
         assert labels == [tab.id for tab in TABS]
-        assert "ROADMAP row 11" in body_text(app)
+        assert app.screen.query_one("#servers-panel").border_title == "Servers"
 
 
 @pytest.mark.parametrize("spec", TABS, ids=lambda spec: spec.id)
