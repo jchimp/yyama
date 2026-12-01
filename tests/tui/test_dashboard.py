@@ -1,5 +1,6 @@
 """The Dashboard screen, run headless with the fake services."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -82,7 +83,13 @@ def ready_machine(fakes: FakeServices) -> None:
 
 
 def _entry() -> ModelEntry:
-    model = ModelFile.model_construct(alias="smol-model", kind="model")
+    # A complete record: a test that opens the Files tab makes that screen read every field.
+    model = ModelFile(
+        alias="smol-model",
+        file="smol.gguf",
+        size_bytes=1024,
+        added_at=datetime(2026, 11, 30, tzinfo=UTC),
+    )
     return ModelEntry(model, Path("smol.gguf"), "ok")
 
 
