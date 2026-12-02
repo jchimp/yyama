@@ -52,7 +52,6 @@ def run_tui(fakes: FakeServices) -> RunTui:
     ) -> AsyncIterator[tuple[YyamaApp, Pilot[None]]]:
         app = YyamaApp(fakes.services(), ascii_mode=ascii_mode, theme=theme)
         async with app.run_test(size=size) as pilot:
-            await pilot.pause()
             await _wait_for_start(app, pilot)
             try:
                 yield app, pilot
@@ -69,14 +68,19 @@ async def _wait_for_start(app: YyamaApp, pilot: Pilot[None]) -> None:
     The Dashboard is the first tab, so its first sample, list read and setup read run in every
     test. A test that presses a key at once would race with them. A test that blocks a fake on
     purpose never gets a settled Dashboard, so this wait gives up without an error.
+
+    The reads end a few milliseconds after the start, so the check runs every 5 ms: each
+    `pilot.pause()` with no delay takes at least 20 ms, and it runs once, at the end, to let
+    the app draw what the reads gave.
     """
     screen = app.screen
     if not isinstance(screen, DashboardScreen):
+        await pilot.pause()
         return
     loop = asyncio.get_running_loop()
     deadline = loop.time() + 2.0
     while not screen.settled and loop.time() < deadline:
-        await pilot.pause(0.02)
+        await pilot.pause(0.005)
     await pilot.pause()
 
 
