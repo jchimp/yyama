@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
 import pytest
+from textual._styles_cache import StylesCache
 from textual.pilot import Pilot
 
 from tests.tui.fakes import FakeServices
@@ -14,6 +15,20 @@ from yyama.tui.screens.dashboard import DashboardScreen
 
 type RunTui = Callable[..., AbstractAsyncContextManager[tuple[YyamaApp, Pilot[None]]]]
 """`run_tui(size=(120, 40), ascii_mode=False, theme="dark")`, used with `async with`."""
+
+
+@pytest.fixture(autouse=True)
+def _drop_textual_style_cache() -> Iterator[None]:
+    """Let the widgets of a finished app be freed.
+
+    Textual 8.2 puts `functools.lru_cache(1024)` on the method `StylesCache.get_inner_outer`,
+    so the cache keeps up to 1024 `StylesCache` objects of dead apps alive, with their
+    rendered lines: about 430,000 objects after a few dozen apps. Every full garbage collection
+    walks them, and the TUI tests then run 25 to 40% slower. The cached value depends only on
+    two colors, so to empty the cache changes no result.
+    """
+    yield
+    StylesCache.get_inner_outer.cache_clear()
 
 
 @pytest.fixture
