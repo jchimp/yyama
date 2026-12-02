@@ -114,21 +114,71 @@ def print_json(data: object) -> None:
     typer.echo(json.dumps(to_jsonable_python(data), indent=2, ensure_ascii=False))
 
 
+def _no_terminal() -> YyamaError:
+    """Return the error for a confirmation that has no terminal to ask on."""
+    return YyamaError(
+        "Cannot ask for confirmation: the input is not a terminal.",
+        "Use --yes to go on without a question, or --dry-run to see the effect.",
+    )
+
+
+def _stdin_is_terminal() -> bool:
+    """Return True when stdin is a real terminal that a person can type on.
+
+    `isatty()` alone is not enough on Windows: it returns True for the NUL device
+    (`< NUL`), because NUL is a character device. A console handle answers
+    `GetConsoleMode`; NUL, a pipe and a file do not. `ctypes` is in the standard library,
+    so this adds no dependency. A closed stdin (`None`, or a closed file) is not a terminal.
+    """
+    stdin = sys.stdin
+    try:
+        if stdin is None or not stdin.isatty():
+            return False
+    except ValueError:  # A closed file.
+        return False
+    if sys.platform != "win32":
+        return True
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetStdHandle.restype = wintypes.HANDLE
+    kernel32.GetConsoleMode.argtypes = [wintypes.HANDLE, wintypes.LPDWORD]
+    mode = wintypes.DWORD()
+    handle = kernel32.GetStdHandle(-10)  # STD_INPUT_HANDLE
+    return bool(kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
+
+
 def ask_on_terminal(question: str) -> bool:
     """Ask a yes/no question on the terminal. The default answer is no.
 
     The question goes to stderr, so that stdout stays clean for a pipe.
 
     Raises:
-        YyamaError: The input is not a terminal. A prompt would then wait forever or read
-            unrelated input.
+        YyamaError: The input is not a terminal, or it ends before an answer. A prompt would
+            then wait forever or read unrelated input.
     """
-    if not sys.stdin.isatty():
-        raise YyamaError(
-            "Cannot ask for confirmation: the input is not a terminal.",
-            "Use --yes to go on without a question, or --dry-run to see the effect.",
-        )
-    return typer.confirm(question, default=False, err=True)
+    if not _stdin_is_terminal():
+        raise _no_terminal()
+    # Not `typer.confirm`: it turns end-of-file and Ctrl+C into the same `Abort`, and the
+    # two need different messages. Our own loop sees end-of-file as an empty read, and lets
+    # Ctrl+C go up as `KeyboardInterrupt`. The end-of-file check is also a second guard for
+    # a stdin that passes `_stdin_is_terminal` but has no data.
+    while True:
+        typer.echo(f"{question} [y/N]: ", err=True, nl=False)
+        try:
+            line = sys.stdin.readline()
+        except (OSError, ValueError) as error:
+            raise _no_terminal() from error
+        if line == "":
+            typer.echo(err=True)
+            raise _no_terminal()
+        answer = line.strip().lower()
+        if answer in ("y", "yes"):
+            return True
+        if answer in ("", "n", "no"):
+            return False
+        typer.echo("Error: invalid input", err=True)
 
 
 def confirm(
