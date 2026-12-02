@@ -1,5 +1,6 @@
 """Fixtures for the tests of all features. The fake classes are in tests/support.py."""
 
+import gc
 from collections.abc import Callable
 from pathlib import Path
 
@@ -8,6 +9,19 @@ import pytest
 from tests.support import CliResult, FakeClock, FakeSpawn, PromptAnswers, run_cli
 from yyama.core import console
 from yyama.core.paths import HOME_ENV_VAR, Paths, get_paths
+
+
+def pytest_collection_finish(session: pytest.Session) -> None:
+    """Exclude the objects that live for the whole session from garbage collection.
+
+    After the collection, the imported modules and the collected tests are about 140,000
+    objects, and each full collection walks them all again. The TUI tests make much garbage, so
+    full collections are frequent there. `gc.freeze()` moves the objects of this moment to a
+    generation that the collector skips; the garbage of the tests is collected as before.
+    """
+    del session
+    gc.collect()
+    gc.freeze()
 
 
 @pytest.fixture(autouse=True)
