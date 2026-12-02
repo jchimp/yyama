@@ -117,8 +117,8 @@ async def test_the_installs_are_listed_with_the_default_and_the_servers(
         # The details of the selected row: folder, program, and who uses it.
         await pilot.press("down")
         details = text_of(app, "#details")
-        assert "b12774-cuda" in details
-        assert "llama-server.exe" in details
+        assert "b12774-cuda" in text_of(app, "#details-title")
+        assert "Program: llama-server.exe" in details
         assert "inkling" in details
         # Every button of the action bar fits in the width of the screen.
         for button in app.screen.query(KeyButton):

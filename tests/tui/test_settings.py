@@ -31,7 +31,7 @@ async def open_tab(pilot: Pilot[None], app: YyamaApp) -> SettingsScreen:
     screen = app.screen
     assert isinstance(screen, SettingsScreen)
     # The first read has ended when the home line is filled.
-    await wait_until(pilot, lambda: "Version:" in text_of(app, "#installation"))
+    await wait_until(pilot, lambda: text_of(app, "#install-version") != "")
     # The tab reads once at mount and once when it is shown. A change that a test makes
     # between the two reads would be put back by the second one.
     await wait_until(pilot, lambda: not screen._loading)
@@ -70,10 +70,9 @@ async def test_the_settings_load_with_the_default_marks(
         assert choice(app, "default_install").value == "b12774-cuda"
         assert choice(app, "default_profile").value == NOT_SET
         assert field(app, "port_range_start").value == "8080"
-        installation = text_of(app, "#installation")
-        assert "Data folder: home" in installation
-        assert "YYAMA_HOME:  C:/data" in installation
-        assert "Version:     9.9.9" in installation
+        assert text_of(app, "#install-data") == "home"
+        assert text_of(app, "#install-env") == "C:/data"
+        assert text_of(app, "#install-version") == "9.9.9"
         # The unset button of a setting at its default is disabled.
         assert app.screen.query_one("#unset-installs_dir", Button).disabled
         assert not app.screen.query_one("#unset-models_dir", Button).disabled
