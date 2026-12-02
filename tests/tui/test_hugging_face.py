@@ -126,7 +126,12 @@ async def test_search_runs_on_enter_and_shows_the_results(
         await open_tab(app, pilot)
         assert ("search", "smollm2 135m") not in fakes.hub.calls
         await search(app, pilot)
-        await wait_until(pilot, lambda: table(app, "results").row_count == 2)
+        # The table is drawn once before its width is known and again when it is: wait for
+        # the second one, which has every column.
+        await wait_until(
+            pilot,
+            lambda: table(app, "results").row_count == 2 and "gated" in cells(app, "results", 1),
+        )
         assert ("search", "smollm2 135m") in fakes.hub.calls
         first = cells(app, "results", 0)
         assert first[0].startswith("bartowski/SmolLM2")
