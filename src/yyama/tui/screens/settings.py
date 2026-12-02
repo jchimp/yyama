@@ -12,7 +12,7 @@ from typing import ClassVar, Literal
 from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import HorizontalGroup, Vertical, VerticalScroll
+from textual.containers import Grid, HorizontalGroup, Vertical, VerticalScroll
 from textual.content import Content
 from textual.dom import DOMNode
 from textual.widgets import Button, Input, Select, Static
@@ -24,6 +24,7 @@ from yyama.tui.services.settings import Setting, SettingChange, SettingKey, Sett
 from yyama.tui.widgets.action_bar import ActionBar
 from yyama.tui.widgets.glyphs import glyphs_for
 from yyama.tui.widgets.notice import show_error, show_info, show_warning
+from yyama.tui.widgets.path_text import PathText
 
 NOT_SET = ""
 """The value of the "(not set)" choice. An install id or a profile name is never empty."""
@@ -149,8 +150,17 @@ class SettingsScreen(YyamaScreen):
             with Vertical(id="right"):
                 with Vertical(id="about-panel", classes="panel"):
                     yield Static("", id="about-setting", markup=False)
-                with Vertical(id="installation-panel", classes="panel"):
-                    yield Static("", id="installation", markup=False)
+                    with HorizontalGroup(id="about-now-row"):
+                        yield Static("Now:", id="about-now-label", markup=False)
+                        yield PathText(id="about-now")
+                        yield Static("", id="about-now-mark", markup=False)
+                with Vertical(id="installation-panel", classes="panel"), Grid(id="installation"):
+                    yield Static("Data folder", classes="install-label", markup=False)
+                    yield PathText(id="install-data")
+                    yield Static("YYAMA_HOME", classes="install-label", markup=False)
+                    yield PathText(id="install-env")
+                    yield Static("Version", classes="install-label", markup=False)
+                    yield Static("", id="install-version", markup=False)
         yield Static("", id="status", markup=False)
         yield ActionBar("ctrl+s", "ctrl+r")
 
@@ -238,10 +248,14 @@ class SettingsScreen(YyamaScreen):
         self._current = {item.key: item for item in snapshot.settings}
         for row in ROWS:
             self._show_row(row)
+        home = str(snapshot.home)
         env = snapshot.home_env or "(not set)"
-        self.query_one("#installation", Static).update(
-            f"Data folder: {snapshot.home}\nYYAMA_HOME:  {env}\nVersion:     {snapshot.version}"
+        self.query_one("#install-data", PathText).set_value(home)
+        # The usual case is that both are the same folder: do not print it twice.
+        self.query_one("#install-env", PathText).set_value(
+            "same as the data folder" if snapshot.home_env == home else env
         )
+        self.query_one("#install-version", Static).update(snapshot.version)
         self._show_about()
         self.refresh_bindings()
 
@@ -313,9 +327,9 @@ class SettingsScreen(YyamaScreen):
             return
         value = setting.value if setting.value is not None else "(not set)"
         mark = "  (default)" if setting.is_default and setting.value is not None else ""
-        self.query_one("#about-setting", Static).update(
-            f"{row.label}\n{row.about}\n\nNow: {value}{mark}"
-        )
+        self.query_one("#about-setting", Static).update(f"{row.label}\n{row.about}\n")
+        self.query_one("#about-now", PathText).set_value(value)
+        self.query_one("#about-now-mark", Static).update(mark)
 
     # -- actions --------------------------------------------------------------------------
 
