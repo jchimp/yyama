@@ -268,7 +268,12 @@ def install_llama(
             assets.append(selection.runtime)
         total = sum(asset.size for asset in assets)
         finished = 0
-        for asset in assets:
+        for number, asset in enumerate(assets, start=1):
+            # With two archives the order is: download 1, extract 1, download 2, extract 2.
+            # The step lines say which one runs; the byte counts of `progress` are of the
+            # whole install. Free space matters: one archive at a time is on disk.
+            step = f" {number} of {len(assets)}" if len(assets) > 1 else ""
+            say(f"Downloading{step}: {asset.name} ({asset.size / (1024 * 1024):.1f} MB).")
             archive = work_dir / asset.name
             base = finished
 
@@ -276,7 +281,7 @@ def install_llama(
                 progress("downloading", base + received, total)
 
             download_asset(client, asset, archive, clock=clock, on_bytes=report)
-            say(f"Extracting {asset.name}.")
+            say(f"Extracting{step}: {asset.name}.")
             extract_archive(archive, stage_dir)
             # The archive can be hundreds of megabytes. Free the space before the next one.
             archive.unlink()
