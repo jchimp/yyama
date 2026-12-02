@@ -4,6 +4,7 @@ Each command parses, calls a plain function of `install.py`, and prints.
 """
 
 import sys
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Annotated
 
 import typer
@@ -50,25 +51,35 @@ def _megabytes(size: int) -> str:
     return f"{size / (1024 * 1024):.1f}"
 
 
-def _progress_printer() -> "ProgressFn":
-    """Make the printer of the progress of one install. It writes to stderr."""
-    interactive = sys.stderr.isatty()
-    last_phase: Phase | None = None
+def _make_reporters(*, interactive: bool) -> tuple["ProgressFn", Callable[[str], None]]:
+    """Make the progress printer and the log printer of one install. Both write to stderr.
+
+    They share state: in a terminal the progress line is redrawn in place and has no line end,
+    so a log line must end it first, or the two run together.
+
+    Only the download is printed as a percent. An install can have two archives (CUDA on
+    Windows). It extracts the first before it downloads the second, and the `extracting` reports
+    use the same total as the downloads. Printed as "Extracted: 47%" they would stand between two
+    "Downloading" lines and read like an error. The log lines ("Extracting 1 of 2: ...") say
+    which step runs.
+
+    Args:
+        interactive: True when stderr is a terminal: the progress line is redrawn in place.
+    """
     last_step = -1
+    line_open = False
 
     def show(phase: "Phase", done: int, total: int) -> None:
-        nonlocal last_phase, last_step
-        if phase not in ("downloading", "extracting") or total == 0:
+        nonlocal last_step, line_open
+        if phase != "downloading" or total == 0:
             return
         percent = min(100, done * 100 // total)
-        label = "Downloading" if phase == "downloading" else "Extracted"
-        line = f"{label}: {percent}% ({_megabytes(done)} of {_megabytes(total)} MB)"
-        if phase != last_phase:
-            last_phase, last_step = phase, -1
+        line = f"Downloading: {percent}% ({_megabytes(done)} of {_megabytes(total)} MB)"
         if interactive:
             # One redraw per percent. A redraw per chunk makes the terminal flicker.
             if percent != last_step:
                 last_step = percent
+                line_open = percent != 100
                 end = "\n" if percent == 100 else ""
                 typer.echo(f"\r{line}{end}", err=True, nl=False)
             return
@@ -78,14 +89,17 @@ def _progress_printer() -> "ProgressFn":
             last_step = step
             typer.echo(line, err=True)
 
-    return show
+    def log(line: str) -> None:
+        nonlocal line_open
+        if line_open:
+            typer.echo(err=True)
+            line_open = False
+        if line.startswith("Warning: "):
+            warn(line.removeprefix("Warning: "))
+        else:
+            typer.echo(line, err=True)
 
-
-def _log(line: str) -> None:
-    if line.startswith("Warning: "):
-        warn(line.removeprefix("Warning: "))
-    else:
-        typer.echo(line, err=True)
+    return show, log
 
 
 def install(
@@ -106,6 +120,7 @@ def install(
 
     chosen = None if backend is None else _check_backend(backend)
     paths = load_paths()
+    on_progress, log = _make_reporters(interactive=sys.stderr.isatty())
     with _open_client() as client:
         result = install_llama(
             client,
@@ -113,8 +128,8 @@ def install(
             tag=tag,
             backend=chosen,
             force=force,
-            on_progress=_progress_printer(),
-            log=_log,
+            on_progress=on_progress,
+            log=log,
         )
     if result.status == "exists":
         echo(

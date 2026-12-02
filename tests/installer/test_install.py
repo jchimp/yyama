@@ -249,6 +249,28 @@ class TestInstall:
         extracts = [d for phase, d, _ in setup.progress if phase == "extracting"]
         assert extracts == [sizes[0], sum(sizes)]
 
+    def test_log_names_each_archive_and_step_of_a_cuda_install(
+        self,
+        client: httpx.Client,
+        paths: Paths,
+        fake_clock: FakeClock,
+        nvidia_13_3: FakeSpawn,
+    ) -> None:
+        setup = Setup(client, paths, fake_clock, nvidia_13_3)
+        setup.install(backend="cuda")
+        steps = [line for line in setup.logs if line.startswith(("Downloading", "Extracting"))]
+        assert [line.split(":")[0] for line in steps] == [
+            "Downloading 1 of 2",
+            "Extracting 1 of 2",
+            "Downloading 2 of 2",
+            "Extracting 2 of 2",
+        ]
+
+    def test_log_of_one_archive_has_no_count(self, setup: Setup) -> None:
+        setup.install()
+        steps = [line for line in setup.logs if line.startswith(("Downloading", "Extracting"))]
+        assert [line.split(":")[0] for line in steps] == ["Downloading", "Extracting"]
+
     def test_can_run_in_a_worker_thread(self, setup: Setup) -> None:
         results: list[InstallResult] = []
         errors: list[BaseException] = []
