@@ -20,8 +20,9 @@ YyamaScreen .screen-placeholder {
     color: $text-muted;
 }
 
-/* --ascii: borders drawn with ASCII characters. A screen that uses a border adds a rule like
-   these for its own widgets. */
+/* --ascii: borders drawn with ASCII characters, for the shared dialogs. A tab screen has the
+   class -ascii itself (set by YyamaScreen) and writes `FilesScreen.-ascii #details { ... }`
+   in its own .tcss file. */
 App.-ascii ConfirmDialog > Vertical,
 App.-ascii TextInputDialog > Vertical,
 App.-ascii HelpScreen > Vertical {

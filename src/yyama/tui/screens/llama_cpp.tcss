@@ -1,7 +1,7 @@
 /* Styles of the llama.cpp tab.
    Every rule starts with LlamaCppScreen: Textual applies screen CSS to the whole app.
    LlamaCppScreen.-narrow (under 100 columns) stacks the panels, .-wide puts them side by
-   side. LlamaCppScreen.-ascii (set by the screen) draws the borders with ASCII characters. */
+   side. LlamaCppScreen.-ascii (set by YyamaScreen) draws the borders with ASCII characters. */
 
 LlamaCppScreen #panels {
     height: 1fr;

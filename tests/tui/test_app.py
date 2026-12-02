@@ -2,7 +2,8 @@ import re
 from pathlib import Path
 
 import pytest
-from textual.widgets import Static
+from textual.widgets import Footer, Static
+from textual.widgets._footer import FooterKey
 
 from tests.support import loaded_after
 from tests.tui.conftest import RunTui, wait_until
@@ -13,6 +14,8 @@ from yyama.tui.screens.base import NARROW, WIDE, YyamaScreen
 from yyama.tui.screens.dashboard import DashboardScreen, StartProfileTask
 from yyama.tui.screens.help import HelpScreen
 from yyama.tui.tabs import TAB_IDS, TABS, TabId, TabSpec
+from yyama.tui.transfers import TransferContext, TransferJob
+from yyama.tui.widgets.action_bar import KeyButton
 from yyama.tui.widgets.dialogs import ConfirmDialog
 from yyama.tui.widgets.tab_bar import TabLabel
 
@@ -193,6 +196,89 @@ def test_every_rule_of_a_screen_css_file_starts_with_its_screen(tcss: Path) -> N
             depth -= 1
         elif depth == 0:
             selector += char
+
+
+@pytest.mark.parametrize("ascii_mode", [True, False])
+@pytest.mark.parametrize("spec", TABS, ids=lambda spec: spec.id)
+async def test_every_tab_screen_carries_the_ascii_class_of_the_app(
+    run_tui: RunTui, spec: TabSpec, ascii_mode: bool
+) -> None:
+    # A screen .tcss rule must start with the screen class, so ASCII borders are written as
+    # `FilesScreen.-ascii ...`. The base class sets the class; a screen does not.
+    async with run_tui(ascii_mode=ascii_mode) as (app, pilot):
+        await pilot.press(spec.key)
+        await wait_until(pilot, lambda: type(app.screen) is screen_class(spec.id))
+        assert app.screen.has_class("-ascii") is ascii_mode
+
+
+def footer_line(footer: Footer) -> str:
+    """Draw the keys of the footer at their places, as the terminal shows them."""
+    line = [" "] * footer.region.width
+    for key in footer.query(FooterKey):
+        text = key.render().plain
+        for index, char in enumerate(text[: key.region.width]):
+            column = key.region.x - footer.region.x + index
+            if 0 <= column < len(line):
+                line[column] = char
+    return "".join(line)
+
+
+def footer_keys(app: YyamaApp) -> list[FooterKey]:
+    return list(app.screen.query_one(Footer).query(FooterKey))
+
+
+def footer_ready(app: YyamaApp, descriptions: set[str]) -> bool:
+    keys = footer_keys(app)
+    shown = {key.description for key in keys}
+    return descriptions <= shown and all(key.region.width > 0 for key in keys)
+
+
+@pytest.mark.parametrize("transfer", [False, True], ids=["idle", "transfer"])
+@pytest.mark.parametrize("spec", TABS, ids=lambda spec: spec.id)
+async def test_the_footer_fits_in_80_columns_on_every_tab(
+    run_tui: RunTui, spec: TabSpec, transfer: bool
+) -> None:
+    # Fits means: the footer has nothing to scroll, each key lies inside the footer, and no two
+    # keys overlap. The palette key is docked right: it overlaps the last key when the keys
+    # are too wide, and that is how "? Help" was cut on the Profiles tab.
+    def job(context: TransferContext) -> str:
+        # The app cancels it when it quits at the end of the test.
+        context.cancel.wait(5)
+        return "done"
+
+    expected = {"Quit", "Help", "palette"} | ({"Cancel transfer"} if transfer else set())
+    async with run_tui(size=(80, 24)) as (app, pilot):
+        await pilot.press(spec.key)
+        await wait_until(pilot, lambda: type(app.screen) is screen_class(spec.id))
+        if transfer:
+            app.transfers.start(TransferJob("pull", "x", "Pull of 'x'", job, str, ""))
+        await wait_until(pilot, lambda: footer_ready(app, expected))
+        # No await from here: a bindings refresh recomposes the footer, and its new keys have
+        # no place until the next layout.
+        footer = app.screen.query_one(Footer)
+        keys = footer_keys(app)
+        line = footer_line(footer)
+        assert footer.virtual_size.width <= footer.size.width, line
+        for key in keys:
+            assert footer.region.contains_region(key.region), line
+        for index, key in enumerate(keys):
+            for other in keys[index + 1 :]:
+                assert not key.region.overlaps(other.region), line
+
+
+async def test_the_footer_leaves_out_screen_keys_that_have_a_button(run_tui: RunTui) -> None:
+    async with run_tui(size=(80, 24)) as (app, pilot):
+        await pilot.press("4")
+        await wait_until(pilot, lambda: footer_ready(app, {"Quit", "Help"}))
+        shown = {key.description for key in footer_keys(app)}
+        assert "New" not in shown
+        buttons = [str(button.label) for button in app.screen.query(KeyButton)]
+        assert "[n] New" in buttons
+        # The help still lists every key of the tab.
+        await pilot.press("question_mark")
+        await wait_until(pilot, lambda: isinstance(app.screen, HelpScreen))
+        keys = str(app.screen.query_one("#help-screen-keys", Static).render())
+        assert "New" in keys
 
 
 def test_the_import_of_the_app_loads_only_what_the_first_frame_needs() -> None:

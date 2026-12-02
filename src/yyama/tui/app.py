@@ -104,7 +104,9 @@ class YyamaApp(App[None]):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("q", "quit", "Quit"),
         Binding("question_mark", "help", "Help", key_display="?"),
-        Binding("ctrl+x", "cancel_transfer", "Cancel transfer"),
+        # Priority: a text field binds Ctrl+X to cut, and would take it first. While nothing
+        # runs, `check_action` refuses the action and the field gets the key (cut) as before.
+        Binding("ctrl+x", "cancel_transfer", "Cancel transfer", priority=True),
         Binding("right_square_bracket", "step_tab(1)", "Next tab", show=False),
         Binding("left_square_bracket", "step_tab(-1)", "Tab before", show=False),
         *(Binding(tab.key, f"show_tab('{tab.id}')", tab.title, show=False) for tab in TABS),

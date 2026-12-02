@@ -238,9 +238,6 @@ class HuggingFaceScreen(YyamaScreen):
     def on_mount(self) -> None:
         """Set the panel titles and follow the transfers."""
         super().on_mount()
-        # A rule of the form `App.-ascii Screen ...` is refused by the CSS test of the shell, so
-        # the screen carries the mode as its own class.
-        self.set_class(is_ascii(self), "-ascii")
         self.query_one("#search", Input).border_title = "Search"
         self.query_one("#pull-panel").border_title = "Pull"
         self.transfers.changed.subscribe(self, self._on_transfers_changed)

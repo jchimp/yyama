@@ -12,7 +12,7 @@ from textual import on
 from textual.app import ComposeResult
 from textual.containers import Container
 from textual.screen import Screen
-from textual.widgets import Footer, Header
+from textual.widgets import Header
 from textual.worker import Worker
 
 from yyama.core.errors import YyamaError
@@ -20,6 +20,7 @@ from yyama.tui.context import AppContext, is_ascii, require_context
 from yyama.tui.services import Services
 from yyama.tui.tabs import TabId, tab_spec
 from yyama.tui.transfers import TransferManager
+from yyama.tui.widgets.footer import ShellFooter
 from yyama.tui.widgets.tab_bar import TabBar
 from yyama.tui.widgets.transfer_bar import TransferBar
 from yyama.tui.workers import run_blocking
@@ -29,6 +30,8 @@ NARROW = "-narrow"
 WIDE = "-wide"
 """Class of a screen that is `WIDE_MIN_COLUMNS` or more wide: panels side by side."""
 WIDE_MIN_COLUMNS = 100
+ASCII = "-ascii"
+"""Class of a screen in the ASCII mode (`yyama tui --ascii`). See `YyamaScreen`."""
 
 
 class YyamaScreen(Screen[None]):
@@ -40,8 +43,12 @@ class YyamaScreen(Screen[None]):
     - `CSS_PATH`: the `.tcss` file of the screen. Every rule in it starts with the screen class
       name, because Textual applies screen CSS to the whole app.
     - `HELP`: the text of the `?` help, in plain sentences.
-    - `BINDINGS`: the keys of the screen. The footer, the help, the command palette and the
-      `ActionBar` show them.
+    - `BINDINGS`: the keys of the screen. The help, the command palette and the `ActionBar`
+      show them. The footer shows a screen key only when no `ActionBar` button shows it.
+
+    In the ASCII mode the screen has the class `-ascii` (`ASCII`), so a rule of its `.tcss`
+    can draw ASCII borders and still start with the screen class:
+    `FilesScreen.-ascii #details { border: ascii $primary; }`.
     """
 
     TAB_ID: ClassVar[TabId]
@@ -54,12 +61,15 @@ class YyamaScreen(Screen[None]):
 
     def compose(self) -> ComposeResult:
         """Build the frame around the body. Do not override it; write `compose_body()`."""
+        # Here and not in `on_mount`: the class is there before the first layout, and before
+        # the `on_mount` of a subclass. The mode is fixed for the life of the app.
+        self.set_class(is_ascii(self), ASCII)
         yield Header(icon="=" if is_ascii(self) else "≡")
         yield TabBar(self.TAB_ID)
         with Container(classes="screen-body"):
             yield from self.compose_body()
         yield TransferBar()
-        yield Footer()
+        yield ShellFooter()
 
     def compose_body(self) -> ComposeResult:
         """Yield the widgets of the screen, between the tab bar and the transfer bar."""

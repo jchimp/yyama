@@ -51,13 +51,23 @@ class FilesScreen(YyamaScreen):
 
 - Override `compose_body()`, never `compose()`.
 - `on_mount` of the base class runs too. You do not call it.
+- Read your data in `on_mount`, or in `on_screen_resume` when it can change while the user
+  is on another tab; not in both (call `super().on_screen_resume()` first). Textual sends
+  `ScreenResume` when the tab is first shown, and Textual 8.2 sends it twice in a row then.
+  So start the read with `run_blocking` and the default `exclusive=True` in one group: the
+  second call replaces the first, and one read runs. A queue of your own ("read again when
+  this read ends") makes two reads.
 - `HELP` is plain text. The `?` help shows it with the keys.
 
 ## Keys
 
 Declare every action as a `Binding` with a description in `BINDINGS` of the screen. Then the
-footer, the `?` help, the command palette and the `ActionBar` show it. Do not repeat a key in
-another place.
+`?` help, the command palette and the `ActionBar` show it. Do not repeat a key in another place.
+
+- The footer (`widgets/footer.py`) shows the keys of the app and the screen keys that have no
+  `ActionBar` button, for example `Esc Back`. A key with a button shows only on the button,
+  just above the footer, so the footer fits in 80 columns. A test checks every tab at 80
+  columns, also while a transfer runs: keep it green when you add a key with no button.
 
 - `ActionBar("r", "d")` makes the buttons `[r] Rename  [d] Remove`. A click runs the same action
   as the key.
@@ -81,8 +91,13 @@ another place.
 - Make the screen usable at 80 x 24.
 - Color is never the only sign of a state. Add a word and a symbol from `glyphs_for(self)`
   (`running`, `stopped`, `external`, `ok`, `problem`).
-- ASCII mode (`yyama tui --ascii`): get characters from `glyphs_for(self)`, not as literals. A
-  border needs one more rule: `App.-ascii FilesScreen #details { border: ascii $primary; }`.
+- ASCII mode (`yyama tui --ascii`): get characters from `glyphs_for(self)`, not as literals.
+  The base class gives the screen the class `-ascii` (`screens.base.ASCII`) before its first
+  layout; you do not set it. A border needs one more rule, which starts with the screen class
+  like every other rule: `FilesScreen.-ascii #details { border: ascii $primary; }`.
+- A dialog (`ModalScreen`) of your tab is not a `YyamaScreen`: set the class in its own
+  `on_mount` with `self.set_class(is_ascii(self), ASCII)`, and write
+  `MyDialog.-ascii > Vertical { border: ascii $primary; }` in its `DEFAULT_CSS`.
 
 ## Services and workers
 
@@ -99,7 +114,14 @@ def show_files(self, entries: list[ModelEntry]) -> None: ...
 - `on_done` runs on the interface thread. Change widgets there.
 - A `YyamaError` is shown with `show_error` (message, then hint). Give `on_error=` to handle it
   yourself.
-- `exclusive=True` (the default) cancels the older worker of the same group.
+- `exclusive=True` (the default): a new call drops the older calls of the same group. It is
+  safe to call twice in one tick. The newest call always runs, and its `on_done` or
+  `on_error` always runs. A dropped call that has not started never runs; one that has
+  started ends in its thread, and its result is thrown away. None of its handlers run. So a
+  "busy" flag that you set at each call and clear in both handlers is always cleared, and you
+  do not need your own queue of reads.
+- `exclusive=False`: every call runs and gets its handler. Use it for writes (rename, delete)
+  that must all happen.
 - Another exception is a bug. It is not caught.
 
 To add a service function: add it to the protocol and to the real adapter in
@@ -139,7 +161,9 @@ except YyamaError as error:
 ```
 
 - One pull and one install can run at the same time; a second of the same kind is refused.
-- The transfer bar shows it on every tab, with a Cancel button. `Ctrl+X` cancels too.
+- The transfer bar shows it on every tab, with a Cancel button. `Ctrl+X` cancels too, also
+  while a text field has the focus: then it does not cut. While no transfer runs, `Ctrl+X` in
+  a text field cuts, as usual. While a dialog is open, no app key works: close it first.
 - `self.transfers.finished.subscribe(self, callback)` tells you when a transfer ended; read
   your list again then. `self.transfers.changed` fires on each progress step.
 - `self.transfers.busy` is True while one runs. Settings must refuse a folder change then.

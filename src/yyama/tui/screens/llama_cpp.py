@@ -424,7 +424,6 @@ class LlamaCppScreen(YyamaScreen):
 
     def on_mount(self) -> None:
         """Set up the table, follow the transfers, and read the installs."""
-        self.set_class(self.context.ascii, "-ascii")
         self.query_one("#installs-panel").border_title = "Installs"
         self.query_one("#details-panel").border_title = "Selected install"
         self.query_one("#progress-panel").border_title = "Install in progress"
