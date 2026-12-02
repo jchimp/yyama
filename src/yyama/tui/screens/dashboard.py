@@ -95,6 +95,9 @@ left column grows too."""
 LARGE_LOG = "-log-large"
 """Class of the screen while the log fills the body."""
 
+_START_READS = frozenset({"sample", "lists", "setup"})
+"""The reads that the Dashboard starts at its mount (see `DashboardScreen.settled`)."""
+
 
 class DashboardScreen(YyamaScreen):
     """The Dashboard tab: servers, charts, the log of the selected server, and actions."""
@@ -180,6 +183,8 @@ class DashboardScreen(YyamaScreen):
         self._log_retry_at = 0.0
         self._listing_busy = False
         self._setup_busy = False
+        self._ended_reads: set[str] = set()
+        """The reads ("sample", "lists", "setup") that ended once, with a result or an error."""
         self._action_states: tuple[bool | None, ...] = ()
         self._texts: dict[str, str] = {}
         self._ending = False
@@ -226,18 +231,14 @@ class DashboardScreen(YyamaScreen):
 
     @property
     def settled(self) -> bool:
-        """True when the reads of the start are done: first sample, lists and setup.
+        """True when the reads of the start have ended: first sample, lists and setup.
+
+        A read that failed has ended too: its error is shown, and nothing more comes.
 
         The tests of every tab wait for this before they begin, because the Dashboard is the
         first tab and its start work would run at the same time as their own first steps.
         """
-        return (
-            self._snapshot is not None
-            and self._listing is not None
-            and self._setup is not None
-            and not self._listing_busy
-            and not self._setup_busy
-        )
+        return self._ended_reads >= _START_READS and not self._listing_busy and not self._setup_busy
 
     # --- Data --------------------------------------------------------------------------------
 
@@ -267,11 +268,13 @@ class DashboardScreen(YyamaScreen):
                 if not error_shown:
                     show_error(self, error, title="Statistics")
                 error_shown = True
+                self._ended_reads.add("sample")
             else:
                 if not self._alive():
                     return
                 error_shown = False
                 self._snapshot, self._history = snapshot, history
+                self._ended_reads.add("sample")
                 # On another tab a tick only adds to the history (one call in a thread):
                 # no list read, no redraw. A return to the tab reads and draws everything.
                 if self._is_open():
@@ -301,12 +304,14 @@ class DashboardScreen(YyamaScreen):
 
         def failed(error: YyamaError) -> None:
             self._listing_busy = False
+            self._ended_reads.add("lists")
             show_error(self, error)
 
         self.run_blocking(work, self._show_lists, on_error=failed, group="lists")
 
     def _show_lists(self, result: tuple[ServerList, list[Profile]]) -> None:
         self._listing_busy = False
+        self._ended_reads.add("lists")
         self._listing, self._profiles = result
         for line in self._listing.pruned:
             show_info(self, line)
@@ -335,12 +340,14 @@ class DashboardScreen(YyamaScreen):
         def show(status: SetupStatus) -> None:
             self._setup = status
             self._setup_busy = False
+            self._ended_reads.add("setup")
             self._render_all()
 
         def failed(error: YyamaError) -> None:
             # A read that fails leaves the general text; it is not an error to show here.
             del error
             self._setup_busy = False
+            self._ended_reads.add("setup")
 
         self.run_blocking(work, show, on_error=failed, group="setup")
 

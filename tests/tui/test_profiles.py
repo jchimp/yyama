@@ -603,13 +603,15 @@ async def test_the_suggestion_is_shown_and_applied_only_by_the_button(
         apply_ctx = form.query_one("#apply-ctx", Button)
         assert not apply_ctx.disabled
         apply_ctx.press()
-        await pilot.pause()
+        # A wait for the value, not one pause: the Pressed message reaches the form after some
+        # hops, and on a busy machine one pause can end before it arrives.
+        await wait_until(pilot, lambda: form.values()[CTX_SIZE] != "")
         assert form.values()[CTX_SIZE] == "8192"
         assert form.values()[GPU_LAYERS] == ""
         assert form.query_one("#apply-ctx", Button).disabled
         assert str(form.query_one("#apply-ctx", Button).label) == "Applied"
         form.query_one("#apply-gpu", Button).press()
-        await pilot.pause()
+        await wait_until(pilot, lambda: form.values()[GPU_LAYERS] != "")
         assert form.values()[GPU_LAYERS] == "all"
 
 
