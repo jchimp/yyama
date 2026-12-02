@@ -440,6 +440,8 @@ async def test_wide_layout_puts_the_details_beside_the_table(
     async with run_tui(size=(120, 40)) as (app, pilot):
         await open_files(pilot, app, 1)
         assert app.screen.has_class(WIDE)
+        # The rows can be there before the first layout: wait for the regions to exist.
+        await wait_until(pilot, lambda: app.screen.query_one("#details").region.width > 0)
         panels = app.screen.query_one("#files-panel").region
         details = app.screen.query_one("#details").region
         assert details.x >= panels.right
