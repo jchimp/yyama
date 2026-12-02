@@ -12,9 +12,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
-
-import httpx
+from typing import TYPE_CHECKING, Literal
 
 from yyama.core.clock import SYSTEM_CLOCK, Clock
 from yyama.core.errors import YyamaError
@@ -23,11 +21,12 @@ from yyama.core.process import SpawnFn, spawn_piped
 from yyama.core.schemas import Backend, Config, Install, InstallsFile, RunningServer, is_valid_name
 from yyama.core.store import open_stores, read_config, update_config
 from yyama.installer.assets import Target, available_backends, select_assets
-from yyama.installer.download import download_asset
-from yyama.installer.extract import extract_archive, find_server
-from yyama.installer.github import ReleaseAsset, resolve_release
-from yyama.installer.target import NvidiaInfo, choose_backend, detect_target, probe_nvidia
 from yyama.server.liveness import live_servers
+
+if TYPE_CHECKING:
+    import httpx
+
+    from yyama.installer.github import ReleaseAsset
 
 type Phase = Literal["resolving", "downloading", "extracting", "finishing"]
 
@@ -152,7 +151,7 @@ def _upsert(file: InstallsFile, install: Install) -> InstallsFile:
 
 
 def install_llama(
-    client: httpx.Client,
+    client: "httpx.Client",
     paths: Paths,
     *,
     tag: str | None = None,
@@ -192,6 +191,13 @@ def install_llama(
         YyamaError: The release or a matching build does not exist, the download or the
             extraction fails, or the install folder cannot be replaced.
     """
+    # The download, the archive code and `httpx` are imported here, not at the top: `llama
+    # list`, `use`, `rm` and the TUI import this module, and only an install needs them.
+    from yyama.installer.download import download_asset
+    from yyama.installer.extract import extract_archive, find_server
+    from yyama.installer.github import resolve_release
+    from yyama.installer.target import NvidiaInfo, choose_backend, detect_target, probe_nvidia
+
     say = log or _no_log
     progress = on_progress or _no_progress
     system = target or detect_target()

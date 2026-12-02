@@ -7,7 +7,7 @@ import pytest
 
 from tests.metrics.test_sampler import World, _server
 from tests.support import CliResult, FakeClock
-from yyama.metrics import commands
+from yyama.metrics import commands, hardware
 from yyama.metrics.commands import watch
 from yyama.metrics.sampler import StatsSampler
 from yyama.metrics.types import GpuSample
@@ -21,7 +21,8 @@ def world(fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch) -> World:
     fake = World(fake_clock)
     monkeypatch.setattr(commands, "make_sampler", lambda: fake.sampler())
     monkeypatch.setattr(commands, "SYSTEM_CLOCK", fake_clock)
-    monkeypatch.setattr(commands, "shutdown_hardware", lambda: None)
+    # In the hardware module: the command imports `shutdown_hardware` when it runs.
+    monkeypatch.setattr(hardware, "shutdown_hardware", lambda: None)
     return fake
 
 

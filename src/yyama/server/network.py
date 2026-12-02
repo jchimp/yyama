@@ -3,11 +3,10 @@
 import socket
 import sys
 from collections.abc import Callable
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-import httpx
-
-from yyama.core.http import create_client
+if TYPE_CHECKING:
+    import httpx
 
 HEALTH_TIMEOUT = 2.0
 """Seconds for one health request. A loading server answers at once (503)."""
@@ -86,12 +85,17 @@ def is_port_free(host: str, port: int) -> bool:
     return _can_bind(host, port) and not _something_listens(host, port)
 
 
-def open_health_client() -> httpx.Client:
+def open_health_client() -> "httpx.Client":
     """Make the HTTP client of the health check. The caller closes it."""
+    # `httpx` is imported here and in `probe_health`, not at the top: it takes about 0.1 s to
+    # load, and `yyama ps` and `run` import this module but need a client only when a server
+    # is recorded.
+    from yyama.core.http import create_client
+
     return create_client(timeout=HEALTH_TIMEOUT)
 
 
-def probe_health(client: httpx.Client, host: str, port: int) -> ServerState:
+def probe_health(client: "httpx.Client", host: str, port: int) -> ServerState:
     """Ask `GET /health` of a server.
 
     Args:
@@ -99,6 +103,8 @@ def probe_health(client: httpx.Client, host: str, port: int) -> ServerState:
         host: The listen address of the server.
         port: Its port.
     """
+    import httpx
+
     try:
         response = client.get(f"{server_url(host, port)}/health")
     except httpx.HTTPError:

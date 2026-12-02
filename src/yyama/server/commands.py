@@ -7,7 +7,7 @@ Results go to stdout; information and progress go to stderr.
 import sys
 import threading
 from datetime import datetime
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
@@ -23,88 +23,18 @@ from yyama.core.console import (
 )
 from yyama.core.errors import YyamaError
 from yyama.core.paths import load_paths
-from yyama.server.external import ExternalServer, plan_stop_external, stop_external
-from yyama.server.liveness import PrunedRecord
+from yyama.server.defaults import DEFAULT_READY_TIMEOUT
+from yyama.server.display import connection_lines, format_uptime, pruned_line
 from yyama.server.logs import DEFAULT_TAIL_LINES, follow_log, tail_log
-from yyama.server.manager import (
-    DEFAULT_READY_TIMEOUT,
-    AlreadyRunning,
-    Exited,
-    ServerList,
-    StopResult,
-    TimedOut,
-    list_servers,
-    start_server,
-    stop_all_servers,
-    stop_server,
-    wait_until_ready,
-)
 from yyama.server.network import ServerState, openai_base_url
 
-API_KEY_PLACEHOLDER = "sk-no-key-required"
-"""llama-server accepts any key unless it was started with `--api-key`. OpenAI clients refuse
-to start without one, so the block sets this."""
-
-
-def format_uptime(seconds: float) -> str:
-    """Write a duration with its two largest units, for example `2h 5m`.
-
-    Args:
-        seconds: The duration.
-    """
-    total = int(seconds)
-    days, rest = divmod(total, 86_400)
-    hours, rest = divmod(rest, 3600)
-    minutes, secs = divmod(rest, 60)
-    if days:
-        return f"{days}d {hours}h"
-    if hours:
-        return f"{hours}h {minutes}m"
-    if minutes:
-        return f"{minutes}m {secs}s"
-    return f"{secs}s"
+if TYPE_CHECKING:
+    from yyama.server.external import ExternalServer
+    from yyama.server.manager import ServerList, StopResult
 
 
 def _local_time(moment: datetime | None) -> str:
     return "n/a" if moment is None else moment.astimezone().strftime("%Y-%m-%d %H:%M")
-
-
-def connection_lines(host: str, port: int) -> list[str]:
-    """Return the lines that tell how to point an OpenAI-compatible client at a server.
-
-    `OPENAI_BASE_URL` and `OPENAI_API_KEY` are the names that the OpenAI client libraries
-    read.
-
-    Args:
-        host: The listen address of the server.
-        port: Its port.
-    """
-    base = openai_base_url(host, port)
-    return [
-        f"OpenAI-compatible base URL: {base}",
-        "",
-        "PowerShell:",
-        f'  $env:OPENAI_BASE_URL = "{base}"',
-        f'  $env:OPENAI_API_KEY = "{API_KEY_PLACEHOLDER}"',
-        "",
-        "Bash:",
-        f'  export OPENAI_BASE_URL="{base}"',
-        f'  export OPENAI_API_KEY="{API_KEY_PLACEHOLDER}"',
-    ]
-
-
-def pruned_line(item: PrunedRecord) -> str:
-    """Return the notice for a record that was removed because its process ended.
-
-    Args:
-        item: The removed record.
-    """
-    why = (
-        "its process does not run any more"
-        if item.reason == "gone"
-        else "its PID belongs to another program now, which was not touched"
-    )
-    return f"Removed the record of '{item.server.name}' (PID {item.server.pid}): {why}."
 
 
 def _info(text: str) -> None:
@@ -178,6 +108,16 @@ def run(
 
     Waits until the model is loaded. The server keeps running after this command ends.
     """
+    # The manager is imported in the commands, not at the top: it loads Pydantic and
+    # `psutil`, and `cli.py` imports this module for every command, also `--help`.
+    from yyama.server.manager import (
+        AlreadyRunning,
+        Exited,
+        TimedOut,
+        start_server,
+        wait_until_ready,
+    )
+
     paths = load_paths()
     result = start_server(paths, target, port=port)
     server = result.server
@@ -225,7 +165,7 @@ def run(
     _print_connection(server.host, server.port)
 
 
-def _report_stop(result: StopResult) -> None:
+def _report_stop(result: "StopResult") -> None:
     server = result.server
     if result.outcome == "stopped":
         note = " It did not end on request and was killed." if result.forced else ""
@@ -244,7 +184,7 @@ def _report_stop(result: StopResult) -> None:
         )
 
 
-def _describe_external(server: ExternalServer) -> str:
+def _describe_external(server: "ExternalServer") -> str:
     port = "n/a" if server.port is None else str(server.port)
     return (
         f"llama-server with the PID {server.pid}: port {port}, model {server.model or 'n/a'}, "
@@ -272,6 +212,9 @@ def stop(
     dry_run: DryRunOption = False,
 ) -> None:
     """Stop a running server, all of them with --all, or an external one with --pid."""
+    from yyama.server.external import plan_stop_external, stop_external
+    from yyama.server.manager import stop_all_servers, stop_server
+
     if sum((name is not None, all_servers, pid is not None)) != 1:
         raise YyamaError(
             "Give one of: a server name, --all, or --pid <pid>.",
@@ -303,7 +246,7 @@ def stop(
         raise YyamaError(f"{len(unverified)} server(s) could not be checked and were not stopped.")
 
 
-def _ps_json(listing: ServerList) -> dict[str, object]:
+def _ps_json(listing: "ServerList") -> dict[str, object]:
     return {
         "servers": [
             {
@@ -335,6 +278,8 @@ def _ps_json(listing: ServerList) -> dict[str, object]:
 
 def ps(as_json: JsonOption = False) -> None:
     """Show the running servers, also the llama-server processes that yyama did not start."""
+    from yyama.server.manager import list_servers
+
     listing = list_servers(load_paths())
     if as_json:
         print_json(_ps_json(listing))

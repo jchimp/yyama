@@ -4,9 +4,8 @@ Each command parses, calls a plain function of `install.py`, and prints.
 """
 
 import sys
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
-import httpx
 import typer
 
 from yyama.core.console import (
@@ -19,25 +18,24 @@ from yyama.core.console import (
     print_table,
     warn,
 )
+from yyama.core.constants import BACKENDS, Backend
 from yyama.core.errors import YyamaError
-from yyama.core.http import create_client
 from yyama.core.paths import load_paths
-from yyama.core.schemas import BACKENDS, Backend
-from yyama.installer.install import (
-    InstallList,
-    Phase,
-    ProgressFn,
-    install_llama,
-    list_installs,
-    remove_install,
-    set_default_install,
-)
+
+if TYPE_CHECKING:
+    import httpx
+
+    from yyama.installer.install import InstallList, Phase, ProgressFn
 
 _BACKEND_LIST = ", ".join(BACKENDS)
 
 
-def _open_client() -> httpx.Client:
+def _open_client() -> "httpx.Client":
     # One place to make the client, so that a test can give one with a fake transport.
+    # The feature and `httpx` are imported in the functions, not at the top: `cli.py` imports
+    # this module for every command, also `--help`.
+    from yyama.core.http import create_client
+
     return create_client()
 
 
@@ -52,13 +50,13 @@ def _megabytes(size: int) -> str:
     return f"{size / (1024 * 1024):.1f}"
 
 
-def _progress_printer() -> ProgressFn:
+def _progress_printer() -> "ProgressFn":
     """Make the printer of the progress of one install. It writes to stderr."""
     interactive = sys.stderr.isatty()
     last_phase: Phase | None = None
     last_step = -1
 
-    def show(phase: Phase, done: int, total: int) -> None:
+    def show(phase: "Phase", done: int, total: int) -> None:
         nonlocal last_phase, last_step
         if phase not in ("downloading", "extracting") or total == 0:
             return
@@ -104,6 +102,8 @@ def install(
     ] = False,
 ) -> None:
     """Download a prebuilt llama.cpp release and record it."""
+    from yyama.installer.install import install_llama
+
     chosen = None if backend is None else _check_backend(backend)
     paths = load_paths()
     with _open_client() as client:
@@ -127,7 +127,7 @@ def install(
         echo(f"{result.install.id} is now the default install.")
 
 
-def _show_list(listing: InstallList, as_json: bool) -> None:
+def _show_list(listing: "InstallList", as_json: bool) -> None:
     if as_json:
         print_json(
             [
@@ -157,6 +157,8 @@ def _show_list(listing: InstallList, as_json: bool) -> None:
 
 def list_command(as_json: JsonOption = False) -> None:
     """Show the installed llama.cpp versions. The default is marked with `*`."""
+    from yyama.installer.install import list_installs
+
     _show_list(list_installs(load_paths()), as_json)
 
 
@@ -164,6 +166,8 @@ def use(
     install_id: Annotated[str, typer.Argument(help="Install id, as `llama list` shows it.")],
 ) -> None:
     """Set the default llama.cpp install."""
+    from yyama.installer.install import set_default_install
+
     installed = set_default_install(load_paths(), install_id)
     echo(f"{installed.id} is now the default install.")
 
@@ -174,6 +178,8 @@ def rm(
     dry_run: DryRunOption = False,
 ) -> None:
     """Remove an installed llama.cpp version. It is refused while a server uses it."""
+    from yyama.installer.install import remove_install
+
     paths = load_paths()
     # The dry run is also the plan that the question shows. It raises when a server uses the
     # install, so the question is never asked for an install that cannot go.
@@ -208,6 +214,8 @@ def register(app: typer.Typer) -> None:
     def _default(ctx: typer.Context, as_json: JsonOption = False) -> None:
         """Install and manage llama.cpp versions. With no command, list the installs."""
         if ctx.invoked_subcommand is None:
+            from yyama.installer.install import list_installs
+
             _show_list(list_installs(load_paths()), as_json)
 
     group.command("install")(install)

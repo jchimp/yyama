@@ -12,6 +12,7 @@ from yyama.core.paths import Paths
 from yyama.core.schemas import RunningServer
 from yyama.core.store import open_stores, read_config
 from yyama.installer import commands
+from yyama.installer import install as install_module
 from yyama.installer.install import install_llama
 
 type Cli = Callable[..., CliResult]
@@ -29,8 +30,9 @@ def offline(
     monkeypatch.setattr(
         commands, "_open_client", lambda: create_client(transport=github.transport())
     )
+    # In the install module: the command imports `install_llama` when it runs.
     monkeypatch.setattr(
-        commands,
+        install_module,
         "install_llama",
         partial(install_llama, target=WIN, env={}, spawn=no_nvidia, clock=fake_clock),
     )

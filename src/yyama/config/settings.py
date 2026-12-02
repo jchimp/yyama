@@ -3,8 +3,9 @@
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, TypeGuard
+from typing import TypeGuard
 
+from yyama.config.keys import FOLDER_KEYS, SETTING_KEYS, FolderKey, SettingKey
 from yyama.core.errors import YyamaError
 from yyama.core.paths import Paths, get_paths
 from yyama.core.schemas import (
@@ -16,21 +17,6 @@ from yyama.core.schemas import (
     check_name,
 )
 from yyama.core.store import open_stores, profile_exists, read_config, update_config
-
-type FolderKey = Literal["installs_dir", "models_dir"]
-type SettingKey = Literal[
-    "installs_dir", "models_dir", "theme", "default_install", "default_profile", "port_range_start"
-]
-
-FOLDER_KEYS: tuple[FolderKey, ...] = ("installs_dir", "models_dir")
-SETTING_KEYS: tuple[SettingKey, ...] = (
-    "installs_dir",
-    "models_dir",
-    "theme",
-    "default_install",
-    "default_profile",
-    "port_range_start",
-)
 
 
 @dataclass(frozen=True)

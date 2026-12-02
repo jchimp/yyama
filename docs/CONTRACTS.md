@@ -15,6 +15,14 @@ there, say so in the PR and do it in a separate PR.
 4. Raise `YyamaError` for a problem that the user can fix. `cli.py` prints `Error: <message>`
    and the hint to stderr, and exits with code 1. Do not catch it in the command.
 5. Do not import `textual` outside `tui/`. `tests/test_cli.py` fails when `--help` loads it.
+6. Keep the import of `commands.py` cheap: every command, also `--help`, imports all of them
+   to build the command tree. At the top, import only `typer`, `core.console`, `core.errors`,
+   `core.paths`, `core.constants` and modules that import no library. Import the other
+   modules of the feature inside the command functions, and the types for annotations under
+   `if TYPE_CHECKING:`. A value that a signature shows in `--help` (a default, a list of
+   choices) goes in a module without imports, as `core/constants.py`, `config/keys.py` and
+   `server/defaults.py` do. `tests/test_cli.py` fails when `import yyama.cli` loads Pydantic,
+   Rich, `httpx`, `gguf` or another heavy library.
 
 `src/yyama/config/commands.py` is a complete example.
 
@@ -24,6 +32,7 @@ there, say so in the PR and do it in a separate PR.
 |---|---|
 | `errors` | `YyamaError(message, hint=None)`, attributes `message`, `hint` |
 | `paths` | `HOME_ENV_VAR`, `resolve_home(env=None) -> Path`, `Paths`, `get_paths(home=None, *, installs_dir=None, models_dir=None) -> Paths`, `load_paths(home=None) -> Paths`, `ensure_dirs(paths)`, `to_record_path(base, path) -> str` |
+| `constants` | The plain values of `schemas`, without Pydantic: `NAME_PATTERN`, `NAME_RULE`, `is_valid_name`, `check_name`, `DEFAULT_HOST`, `DEFAULT_PORT_RANGE_START`, `Backend`, `BACKENDS`, `ThemeName`, `THEMES`, `DEFAULT_THEME`, `FileKind`. `schemas` exports them too. |
 | `schemas` | `Install`, `ModelFile`, `ModelSource`, `Profile`, `RunningServer`, `Config`, `InstallsFile`, `ModelsFile`, `StateFile`; types `Name`, `RecordPath`, `Port`, `GpuLayers`, `Backend`, `ThemeName`, `FileKind`; `BACKENDS`, `THEMES`, `DEFAULT_THEME`, `DEFAULT_HOST`, `DEFAULT_PORT_RANGE_START`; `NAME_PATTERN`, `NAME_RULE`, `is_valid_name(text) -> bool`, `check_name(text, what="name") -> str` |
 | `flags` | `FLAGS`, `FLAG_GROUPS`, `LLAMA_CPP_RELEASE_CHECKED`, `FlagSpec`, `IntType`, `FloatType`, `ChoiceType`, `ToggleType`, `LayersType`, `TextType`, `FlagValue`, `ProfileFlags`; `find_flag(name)`, `flag_value_error(spec, value) -> str \| None`, `parse_flag_value(spec, text) -> FlagValue`, `flag_name(text) -> str`, `parse_flag_assignment(text) -> (name, value)`, `validate_profile_flags(flags)`, `flag_args(flags) -> list[str]`, `merge_flags(current, set_values, unset_names) -> ProfileFlags` |
 | `model_ref` | `ModelRef(repo, quant=None)` (`str()` gives the text back), `is_model_ref(text) -> bool`, `parse_model_ref(text) -> ModelRef` |

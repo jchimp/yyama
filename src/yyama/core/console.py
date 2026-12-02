@@ -15,15 +15,14 @@ import json
 import os
 import sys
 from collections.abc import Callable, Iterable, Sequence
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
-from pydantic_core import to_jsonable_python
-from rich.console import Console
-from rich.table import Table
-from rich.text import Text
 
 from yyama.core.errors import YyamaError
+
+if TYPE_CHECKING:
+    from rich.console import Console
 
 JsonOption = Annotated[bool, typer.Option("--json", help="Print JSON, for scripts.")]
 """The `--json` option. Every list command takes it."""
@@ -44,7 +43,7 @@ def colors_enabled() -> bool:
     return os.environ.get("NO_COLOR", "") == ""
 
 
-def make_console(*, stderr: bool = False) -> Console:
+def make_console(*, stderr: bool = False) -> "Console":
     """Make a Rich console for stdout or stderr.
 
     A new console for each use: it writes to the current `sys.stdout` or `sys.stderr` (a test
@@ -53,6 +52,10 @@ def make_console(*, stderr: bool = False) -> Console:
     Args:
         stderr: True for stderr.
     """
+    # Rich is imported where it is used, not at the top: every command imports this module,
+    # and most print plain text only. A short start time counts for each command.
+    from rich.console import Console
+
     return Console(stderr=stderr, highlight=False, no_color=not colors_enabled())
 
 
@@ -87,6 +90,9 @@ def print_table(
             available; do not leave the cell empty.
         title: A title above the table.
     """
+    from rich.table import Table
+    from rich.text import Text
+
     table = Table(title=title, show_edge=False, header_style="bold")
     for column in columns:
         table.add_column(column)
@@ -103,6 +109,8 @@ def print_json(data: object) -> None:
         data: Plain values, lists, dicts, Pydantic models, paths and datetimes. Pydantic
             models use their field names.
     """
+    from pydantic_core import to_jsonable_python
+
     typer.echo(json.dumps(to_jsonable_python(data), indent=2, ensure_ascii=False))
 
 
