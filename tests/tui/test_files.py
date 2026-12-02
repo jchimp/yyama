@@ -116,7 +116,8 @@ async def test_the_list_shows_one_row_per_file_with_a_status_word(
         assert rows[0]["Status"] == "✓ ok"
         assert rows[1]["Status"] == "✗ file missing"
         assert rows[1]["Source"] == "local"
-        assert str(table.columns[list(table.columns)[2]].label) == "Size"
+        # The columns keep their order; Kind is the one that goes when the table is narrow.
+        assert header.index("Size") < header.index("Quant") < header.index("Status")
         assert "3 files" in text_of(app, "#summary")
         assert ("scan", None) in fakes.files.calls
 
