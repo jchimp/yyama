@@ -37,22 +37,38 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 
 | Kind | Item | Status |
 |---|---|---|
-| Speed | The CLI and the TUI start slowly: every command imports all features (about 700 ms before it does anything) | in progress |
-| Bug | A TUI background worker that is cancelled before it starts never reports back (`tui/workers.py`) | in progress |
-| Bug | `docs/TUI.md` gives an ASCII style rule that the style test refuses | in progress |
-| Bug | Ctrl+X does not cancel a download while the cursor is in a text field | in progress |
-| Bug | The footer does not fit at 80 columns on the Profiles tab | in progress |
-| Bug | The Settings tab reads its settings twice when it opens | todo |
-| Bug | A confirmation question is asked when the input is the null device on Windows (`core/console.py`) | todo |
-| Polish | Details panels are too narrow at 120 columns (Files, llama.cpp); repository names are cut at 24 characters (Hugging Face) | todo |
-| Polish | The progress lines of `llama install` are mixed when there are two archives | todo |
+| Speed | The CLI and the TUI start slowly: every command imports all features | merged (#20) |
+| Bug | The Dashboard can stop at start when a GPU sample comes before its charts exist | merged (#19) |
+| Bug | A TUI background worker that is cancelled before it starts never reports back | merged (#21) |
+| Bug | `docs/TUI.md` gives an ASCII style rule that the style test refuses | merged (#21) |
+| Bug | Ctrl+X does not cancel a download while the cursor is in a text field | merged (#21) |
+| Bug | The footer does not fit at 80 columns | merged (#21) |
+| Bug | The Settings tab reads its settings twice when it opens | merged (#21) |
+| Bug | An installer test fails once in a while: the test archives contained the time | merged (#22) |
+| Bug | A confirmation question is asked when the input is the null device on Windows | merged (#23) |
+| Polish | The progress lines of `llama install` are mixed when there are two archives | merged (#23) |
+| Check | The flag catalog against `llama-server --help`: two limits corrected | merged (#23) |
+| Check | VRAM used was 0.3 GiB above `nvidia-smi`: the old NVML call counts reserved memory | merged (#23) |
+| Polish | Narrow details panels and cut names on four tabs; a possible stop on the llama.cpp tab | merged (#24) |
+| Speed | The test suite: 226 s to 161 s, and two flaky tests fixed | in review (#25) |
 | Polish | Scroll bars and drop-down arrows are not ASCII in `--ascii` mode (drawn by Textual) | todo |
-| Check | VRAM used is 0.3 GiB above `nvidia-smi` | todo |
-| Check | The flag catalog against `llama-server --help` (20 of 23 flags loaded on a real server in row 8) | todo |
-| Speed | The test suite takes 3.5 minutes; each TUI test starts the whole application | todo |
 | Test | Manual checks of every screen in Windows Terminal, by the author | in progress |
 | Test | One run of the whole flow on a Linux server, by the author | todo |
 | Release | Final `README.md`, version 0.1.0, changelog section | todo |
+
+Open decisions for the author:
+
+- The footer shows only the keys that have no button (`q Quit`, `? Help`, the palette). Keep
+  it, or show the two or three most important keys of each tab.
+- A path that is cut in the middle shows its full text only in the tooltip. Add a key that
+  shows or copies it, or not.
+- Run the tests in parallel with `pytest-xdist` (3 to 4 times faster). One file-lock test
+  must be made independent of load first.
+- The suite is 7 to 10 times slower in its file work in some periods. A scan exclusion or a
+  Dev Drive for the temp folder of the tests is the likely fix; both are system settings.
+
+Later, when llama.cpp removes them: `--n-gpu-layers-draft` and `--model-draft` are alias
+names now (new names `--spec-draft-ngl` and `--spec-draft-model`).
 
 ## Records during the first build
 
