@@ -34,4 +34,14 @@ Rules for this file (release scripts read it, so keep the structure exact):
 - `run`, `stop`, `ps` and `logs` to start, stop and look at `llama-server`. A server
   continues to run after the terminal closes. `ps` also shows servers that yyama did not
   start, and `stop --pid` stops one after a question. (#9)
-- `tui` opens the text interface. In this version its six tabs are empty frames. (#10)
+- `stats` shows the token rates of each server and the CPU, RAM and GPU values;
+  `stats --watch` redraws each second. (#12)
+- `tui` opens the text interface, with six tabs. (#10)
+  - Dashboard: the servers, a line chart of tokens per second, charts of CPU, RAM, GPU
+    load, VRAM and temperature, the server log, Start and Stop. (#17)
+  - Hugging Face: search, the files of a repository, pull with progress. (#14)
+  - Files: the local GGUF files, with rename and remove. (#13)
+  - Profiles: a form with one field per common `llama-server` flag, and suggestions for
+    the context size and the GPU layers. (#15)
+  - llama.cpp: install a release, set the default, remove. Settings: folders, theme,
+    defaults. (#16)
