@@ -33,17 +33,25 @@ type ProfileFlags = dict[str, FlagValue]
 
 @dataclass(frozen=True)
 class IntType:
-    """A whole number, `minimum` or more."""
+    """A whole number, `minimum` or more, except the numbers in `excluded`.
+
+    `excluded` is for a number that `llama-server` refuses inside its range: `--parallel 0`.
+    """
 
     minimum: int
+    excluded: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
 class FloatType:
-    """A number, in the range when one is given."""
+    """A number, in the range when one is given.
+
+    `minimum_exclusive` is for a flag that refuses the minimum itself: `--repeat-penalty 0`.
+    """
 
     minimum: float | None = None
     maximum: float | None = None
+    minimum_exclusive: bool = False
 
 
 @dataclass(frozen=True)
@@ -126,7 +134,7 @@ FLAGS: tuple[FlagSpec, ...] = (
         "repeat-penalty",
         "Repeat penalty",
         "Sampling",
-        FloatType(minimum=0),
+        FloatType(minimum=0, minimum_exclusive=True),
         "Penalty for a repeated sequence of tokens. Default 1.00, which turns it off.",
     ),
     FlagSpec(
@@ -224,7 +232,7 @@ FLAGS: tuple[FlagSpec, ...] = (
         "parallel",
         "Parallel slots",
         "Performance",
-        IntType(-1),
+        IntType(-1, excluded=(0,)),
         "Number of server slots (-np). The context is divided between them. Default -1: auto.",
     ),
     FlagSpec(
@@ -280,8 +288,13 @@ def find_flag(name: str) -> FlagSpec | None:
 def _accepted(flag_type: FlagType) -> str:
     """Describe the values that a flag of this type accepts, for a message."""
     match flag_type:
-        case IntType(minimum=minimum):
-            return f"a whole number, {minimum} or more"
+        case IntType(minimum=minimum, excluded=excluded):
+            text = f"a whole number, {minimum} or more"
+            if excluded:
+                text += f", but not {', '.join(str(number) for number in excluded)}"
+            return text
+        case FloatType(minimum=minimum, minimum_exclusive=True) if minimum is not None:
+            return f"a number greater than {_number(minimum)}"
         case FloatType(minimum=minimum, maximum=maximum):
             if minimum is not None and maximum is not None:
                 return f"a number from {_number(minimum)} to {_number(maximum)}"
@@ -331,12 +344,12 @@ def flag_value_error(spec: FlagSpec, value: object) -> str | None:
     """
     ok: bool
     match spec.type:
-        case IntType(minimum=minimum):
-            ok = _is_int(value) and value >= minimum
-        case FloatType(minimum=minimum, maximum=maximum):
+        case IntType(minimum=minimum, excluded=excluded):
+            ok = _is_int(value) and value >= minimum and value not in excluded
+        case FloatType(minimum=minimum, maximum=maximum, minimum_exclusive=exclusive):
             ok = (
                 _is_number(value)
-                and (minimum is None or value >= minimum)
+                and (minimum is None or value > minimum or (value == minimum and not exclusive))
                 and (maximum is None or value <= maximum)
             )
         case ChoiceType(values=values):

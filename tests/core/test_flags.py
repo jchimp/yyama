@@ -91,6 +91,10 @@ class TestParseFlagValue:
             ("cache-type-k", "q8_0", "q8_0"),
             ("load-mode", "mmap+mlock", "mmap+mlock"),
             ("presence-penalty", "-0.5", -0.5),
+            ("repeat-penalty", "0.01", 0.01),
+            ("repeat-penalty", "1.0", 1.0),
+            ("parallel", "-1", -1),
+            ("parallel", "4", 4),
         ],
     )
     def test_reads_numbers_words_and_texts(self, name: str, text: str, expected: object) -> None:
@@ -114,6 +118,12 @@ class TestParseFlagValue:
             ("n-gpu-layers-draft", "-1", "'auto' or 'all'"),
             ("alias", "  ", "a text"),
             ("cache-type-v", "q2_k", "one of f32, f16"),
+            # llama-server b12774 refuses both at start: "must be finite and greater than 0"
+            # and "invalid value for n_parallel".
+            ("repeat-penalty", "0", "a number greater than 0"),
+            ("repeat-penalty", "-1", "a number greater than 0"),
+            ("parallel", "0", "a whole number, -1 or more, but not 0"),
+            ("parallel", "-2", "a whole number, -1 or more, but not 0"),
         ],
     )
     def test_refuses_what_llama_server_refuses(self, name: str, text: str, message: str) -> None:

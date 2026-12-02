@@ -1,3 +1,6 @@
+import io
+import os
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -110,3 +113,70 @@ class TestConfirm:
             confirm("Delete?", yes=False, dry_run=False)
         assert caught.value.hint is not None
         assert "--yes" in caught.value.hint
+
+
+class FakeStdin(io.StringIO):
+    """A stdin that says it is a terminal and gives the text that it holds."""
+
+    def __init__(self, text: str, *, tty: bool = True) -> None:
+        super().__init__(text)
+        self._tty = tty
+
+    def isatty(self) -> bool:
+        return self._tty
+
+
+class TestAskOnTerminal:
+    def _terminal(self, monkeypatch: pytest.MonkeyPatch, stdin: object) -> None:
+        monkeypatch.setattr(console.sys, "stdin", stdin)
+        monkeypatch.setattr(console, "_stdin_is_terminal", lambda: True)
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [("y\n", True), ("YES\n", True), ("n\n", False), ("\n", False)],
+    )
+    def test_reads_an_answer(
+        self, monkeypatch: pytest.MonkeyPatch, text: str, expected: bool
+    ) -> None:
+        self._terminal(monkeypatch, FakeStdin(text))
+        assert console.ask_on_terminal("Delete?") is expected
+
+    def test_asks_again_after_an_invalid_answer(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self._terminal(monkeypatch, FakeStdin("what\ny\n"))
+        assert console.ask_on_terminal("Delete?") is True
+
+    def test_end_of_file_gives_the_yes_hint(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # The case of `< NUL` on a stdin that passes the terminal check.
+        self._terminal(monkeypatch, FakeStdin(""))
+        with pytest.raises(YyamaError, match="not a terminal") as caught:
+            console.ask_on_terminal("Delete?")
+        assert caught.value.hint is not None
+        assert "--yes" in caught.value.hint
+
+    def test_a_closed_stdin_gives_the_yes_hint(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        stdin = FakeStdin("y\n")
+        stdin.close()
+        monkeypatch.setattr(console.sys, "stdin", stdin)
+        with pytest.raises(YyamaError, match="not a terminal"):
+            console.ask_on_terminal("Delete?")
+
+    def test_no_stdin_gives_the_yes_hint(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(console.sys, "stdin", None)
+        with pytest.raises(YyamaError, match="not a terminal"):
+            console.ask_on_terminal("Delete?")
+
+    def test_a_read_error_gives_the_yes_hint(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        class Broken(FakeStdin):
+            def readline(self, size: int = -1, /) -> str:
+                raise OSError("bad handle")
+
+        self._terminal(monkeypatch, Broken(""))
+        with pytest.raises(YyamaError, match="not a terminal"):
+            console.ask_on_terminal("Delete?")
+
+    def test_nul_device_is_not_a_terminal_on_windows(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        if sys.platform != "win32":
+            pytest.skip("Windows only")
+        with Path(os.devnull).open(encoding="utf-8") as nul:
+            monkeypatch.setattr(console.sys, "stdin", nul)
+            assert console._stdin_is_terminal() is False

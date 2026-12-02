@@ -23,6 +23,7 @@ from yyama.tui.widgets.action_bar import ActionBar
 from yyama.tui.widgets.dialogs import ConfirmDialog, TextInputDialog
 from yyama.tui.widgets.glyphs import ASCII, Glyphs, glyphs_for
 from yyama.tui.widgets.notice import error_text, show_error, show_info, show_warning
+from yyama.tui.widgets.path_text import PathText
 
 NOT_AVAILABLE = "n/a"
 """Shown for a value that the file does not give, as everywhere in yyama."""
@@ -30,8 +31,8 @@ LOCAL = "local"
 """The source of a file that the user copied in."""
 MAX_LISTED_FILES = 4
 """Files that the remove question lists one by one; the rest is counted."""
-MAX_SOURCE_WIDTH = 24
-"""Longest repository name that the table shows; the details show all of it."""
+MIN_SOURCE_WIDTH = 20
+"""The least room that the Source column needs to be useful. It takes more when there is room."""
 MAX_NAMED_NEW_FILES = 3
 """New aliases that the notice of a scan names; the rest is counted."""
 
@@ -88,6 +89,8 @@ class Column:
     priority: int
     """Columns with a lower number stay when the table is narrow."""
     cell: Callable[[ModelEntry, Glyphs], str]
+    min_width: int = 0
+    """Not 0: the column can be cut to this width, and it takes the room that is left over."""
 
 
 def shorten(text: str, width: int, glyphs: Glyphs) -> str:
@@ -99,8 +102,9 @@ def shorten(text: str, width: int, glyphs: Glyphs) -> str:
 
 
 def _source(entry: ModelEntry, glyphs: Glyphs) -> str:
+    del glyphs
     source = entry.model.source
-    return shorten(source.repo, MAX_SOURCE_WIDTH, glyphs) if source else LOCAL
+    return source.repo if source else LOCAL
 
 
 def _context(entry: ModelEntry, glyphs: Glyphs) -> str:
@@ -116,7 +120,7 @@ COLUMNS = (
     Column("Quant", False, 3, lambda e, g: quantization(e)),
     Column("Arch", False, 7, lambda e, g: e.model.architecture or NOT_AVAILABLE),
     Column("Context", True, 6, _context),
-    Column("Source", False, 4, _source),
+    Column("Source", False, 4, _source, MIN_SOURCE_WIDTH),
     Column("Status", False, 2, status_text),
 )
 """The columns in display order. The less important ones go first when the table is narrow."""
@@ -160,6 +164,10 @@ FIELD_LABELS = (
 )
 """The rows of the details panel, in order. The alias is in the title of the panel. The most
 useful rows are first, because a narrow screen shows only the first ones without a scroll."""
+
+
+PATH_LABELS = frozenset({"Path"})
+"""The rows that show a long path in one line, cut in the middle; the tooltip has all of it."""
 
 
 def field_id(label: str) -> str:
@@ -262,7 +270,7 @@ class FilesScreen(YyamaScreen):
         super().__init__()
         self._entries: list[ModelEntry] = []
         self._loaded = False
-        self._shown_columns: tuple[str, ...] = ()
+        self._shown_columns: tuple[tuple[str, int], ...] = ()
         self._usage_alias: str | None = None
         self._usage: FileUsage | None = None
         self._usage_error: str | None = None
@@ -282,9 +290,15 @@ class FilesScreen(YyamaScreen):
                 with Grid(id="details-grid"):
                     for label in FIELD_LABELS:
                         yield Static(label, id=f"label-{field_id(label)}", classes="field-label")
-                        yield Static(
-                            "", id=f"value-{field_id(label)}", classes="field-value", markup=False
-                        )
+                        if label in PATH_LABELS:
+                            yield PathText(id=f"value-{field_id(label)}", classes="field-value")
+                        else:
+                            yield Static(
+                                "",
+                                id=f"value-{field_id(label)}",
+                                classes="field-value",
+                                markup=False,
+                            )
         yield ActionBar("r", "d", "p", "u", id="actions")
 
     def on_mount(self) -> None:
@@ -312,28 +326,42 @@ class FilesScreen(YyamaScreen):
             # The border takes 2 columns, and a vertical scrollbar can take 2 more.
             return panel - 4
         width = self.size.width
-        return width - 6 if width < WIDE_MIN_COLUMNS else (width - 4) * 2 // 3 - 4
+        return (
+            width - 6
+            if width < WIDE_MIN_COLUMNS
+            else (width - 4) - min(max((width - 4) * 45 // 100, 44), 64) - 4
+        )
 
-    def _fitting_columns(self) -> tuple[str, ...]:
-        """Return the labels of the columns that fit.
+    def _fitting_columns(self) -> tuple[tuple[str, int], ...]:
+        """Return the label and the width of each column that fits.
 
         The less important columns go first when the table is narrow. The widths are those of
-        the content, so a short list keeps more columns.
+        the content, so a short list keeps more columns. A column with a `min_width` is first
+        counted at that width; it takes the room that is left over, up to its content.
         """
         glyphs = glyphs_for(self)
         available = self._available_width()
         used = 0
-        chosen: set[str] = set()
+        natural: dict[str, int] = {}
+        counted: dict[str, int] = {}
         for column in sorted(COLUMNS, key=lambda c: c.priority):
             width = max(
                 [len(column.label)] + [len(column.cell(entry, glyphs)) for entry in self._entries]
             )
+            least = min(width, column.min_width) if column.min_width else width
             # Each cell has one column of padding on each side.
-            if chosen and used + width + 2 > available:
+            if counted and used + least + 2 > available:
                 break
-            used += width + 2
-            chosen.add(column.label)
-        return tuple(column.label for column in COLUMNS if column.label in chosen)
+            used += least + 2
+            natural[column.label] = width
+            counted[column.label] = least
+        spare = available - used
+        for column in COLUMNS:
+            if column.min_width and column.label in counted:
+                counted[column.label] = min(natural[column.label], counted[column.label] + spare)
+        return tuple(
+            (column.label, counted[column.label]) for column in COLUMNS if column.label in counted
+        )
 
     # Loading ------------------------------------------------------------------------------
 
@@ -410,7 +438,8 @@ class FilesScreen(YyamaScreen):
         glyphs = glyphs_for(self)
         shown = self._fitting_columns()
         self._shown_columns = shown
-        columns = [column for column in COLUMNS if column.label in shown]
+        widths = dict(shown)
+        columns = [column for column in COLUMNS if column.label in widths]
         table.clear(columns=True)
         # Numbers are right-aligned, in the header too.
         for column in columns:
@@ -418,7 +447,10 @@ class FilesScreen(YyamaScreen):
         for entry in self._entries:
             table.add_row(
                 *(
-                    Text(column.cell(entry, glyphs), justify="right" if column.right else "left")
+                    Text(
+                        self._cell(column, entry, widths[column.label], glyphs),
+                        justify="right" if column.right else "left",
+                    )
                     for column in columns
                 ),
                 key=entry.model.file,
@@ -427,6 +459,11 @@ class FilesScreen(YyamaScreen):
             table.move_cursor(row=table.get_row_index(keep))
         elif self._entries:
             table.move_cursor(row=0)
+
+    @staticmethod
+    def _cell(column: Column, entry: ModelEntry, width: int, glyphs: Glyphs) -> str:
+        text = column.cell(entry, glyphs)
+        return shorten(text, width, glyphs) if column.min_width else text
 
     def _table(self) -> DataTable[Text]:
         # Textual types a queried table as `DataTable[Unknown]`; the cells here are `Text`.
@@ -489,7 +526,10 @@ class FilesScreen(YyamaScreen):
             self.query_one(f"#label-{field_id(label)}", Static).display = value is not None
             widget = self.query_one(f"#value-{field_id(label)}", Static)
             widget.display = value is not None
-            widget.update(value or "")
+            if isinstance(widget, PathText):
+                widget.set_value(value or "")
+            else:
+                widget.update(value or "")
 
     def _usage_known(self, alias: str, usage: FileUsage) -> None:
         if self._usage_alias == alias:

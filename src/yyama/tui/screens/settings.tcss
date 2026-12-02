@@ -19,7 +19,13 @@ SettingsScreen #right {
 }
 
 SettingsScreen.-wide #left {
-    width: 2fr;
+    width: 1fr;
+}
+
+SettingsScreen.-wide #right {
+    width: 38%;
+    min-width: 40;
+    max-width: 60;
 }
 
 SettingsScreen .panel {
@@ -63,8 +69,34 @@ SettingsScreen #folder-note {
 }
 
 SettingsScreen #about-setting,
-SettingsScreen #installation {
+SettingsScreen #about-now-row {
     height: auto;
+}
+
+SettingsScreen #about-now-label {
+    width: 5;
+    color: $text-muted;
+}
+
+SettingsScreen #about-now {
+    width: 1fr;
+}
+
+SettingsScreen #about-now-mark {
+    width: auto;
+    color: $text-muted;
+}
+
+SettingsScreen #installation {
+    grid-size: 2;
+    grid-columns: 11 1fr;
+    grid-rows: auto;
+    grid-gutter: 0 1;
+    height: auto;
+}
+
+SettingsScreen .install-label {
+    color: $text-muted;
 }
 
 SettingsScreen #status {

@@ -13,7 +13,8 @@ FilesScreen #panels {
 }
 
 FilesScreen #files-panel {
-    width: 2fr;
+    width: 1fr;
+    min-width: 40;
     height: 100%;
     border: round $primary;
     border-title-color: $text-accent;
@@ -35,9 +36,9 @@ FilesScreen #empty {
 }
 
 FilesScreen #details {
-    width: 1fr;
+    width: 45%;
     min-width: 44;
-    max-width: 60;
+    max-width: 64;
     height: 100%;
     border: round $primary;
     border-title-color: $text-accent;
@@ -47,7 +48,7 @@ FilesScreen #details {
 
 FilesScreen #details-grid {
     grid-size: 2;
-    grid-columns: 10 1fr;
+    grid-columns: 9 1fr;
     grid-gutter: 0 1;
     grid-rows: auto;
     height: auto;

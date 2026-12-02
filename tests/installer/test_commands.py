@@ -51,6 +51,25 @@ class TestInstall:
         assert read_config(paths).default_install == "b12800-cpu"
         assert (paths.install_dir("b12800-cpu") / "llama-server.exe").is_file()
 
+    def test_two_archives_read_in_order_in_a_log(self, cli: Cli) -> None:
+        result = cli("llama", "install", "b12800", "--backend", "cuda")
+        assert result.exit_code == 0
+        lines = result.stderr.splitlines()
+        marks = [
+            next(i for i, line in enumerate(lines) if line.startswith(prefix))
+            for prefix in (
+                "Downloading 1 of 2: llama-b12800-bin-win-cuda",
+                "Extracting 1 of 2: llama-b12800-bin-win-cuda",
+                "Downloading 2 of 2: cudart-llama-bin-win-cuda",
+                "Extracting 2 of 2: cudart-llama-bin-win-cuda",
+            )
+        ]
+        assert marks == sorted(marks)
+        # No percent line says "Extracted", which stood between two "Downloading" lines.
+        assert not any(line.startswith("Extracted") for line in lines)
+        percents = [line for line in lines if line.startswith("Downloading: ")]
+        assert percents[-1].startswith("Downloading: 100%")
+
     def test_detects_the_backend_for_the_latest_release(self, cli: Cli) -> None:
         result = cli("llama", "install")
         assert result.exit_code == 0
@@ -209,3 +228,25 @@ class TestRemove:
         result = cli("llama", "rm", "nope", "--yes")
         assert result.exit_code == 1
         assert "No llama.cpp install has the id 'nope'" in result.stderr
+
+
+class TestReporters:
+    def test_a_log_line_ends_an_open_progress_line_in_a_terminal(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        show, log = commands._make_reporters(interactive=True)
+        show("downloading", 40, 100)
+        log("Extracting 1 of 2: a.zip.")
+        show("downloading", 100, 100)
+        err = capsys.readouterr().err
+        assert err == (
+            "\rDownloading: 40% (0.0 of 0.0 MB)\nExtracting 1 of 2: a.zip.\n"
+            "\rDownloading: 100% (0.0 of 0.0 MB)\n"
+        )
+
+    def test_extraction_reports_print_nothing(self, capsys: pytest.CaptureFixture[str]) -> None:
+        for interactive in (True, False):
+            show, _ = commands._make_reporters(interactive=interactive)
+            show("extracting", 50, 100)
+            show("finishing", 0, 0)
+        assert capsys.readouterr().err == ""

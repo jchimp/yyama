@@ -62,8 +62,22 @@ class PynvmlApi:
         return float(_call(lambda: pynvml.nvmlDeviceGetUtilizationRates(handle)).gpu)
 
     def memory_bytes(self, index: int) -> tuple[int, int]:
-        """Return (used, total) video memory in bytes."""
+        """Return (used, total) video memory in bytes, as `nvidia-smi` shows them.
+
+        The v1 struct of NVML counts the memory that the driver keeps for itself (`reserved`,
+        254 MiB on an RTX 3090) as used. `nvidia-smi` and the Windows counter behind Task
+        Manager do not, so the v1 value reads 0.25 GiB too high next to them. The v2 struct
+        separates the two, and its `used` agrees with both. A driver or binding without v2
+        gets the v1 value: a little high, but there is a number.
+        """
         handle = self._handle(index)
+        version = getattr(pynvml, "nvmlMemory_v2", None)
+        if version is not None:
+            try:
+                info = pynvml.nvmlDeviceGetMemoryInfo(handle, version=version)
+                return int(info.used), int(info.total)
+            except pynvml.NVMLError:
+                pass
         info = _call(lambda: pynvml.nvmlDeviceGetMemoryInfo(handle))
         return int(info.used), int(info.total)
 
