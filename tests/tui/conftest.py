@@ -87,14 +87,23 @@ async def _wait_for_start(app: YyamaApp, pilot: Pilot[None]) -> None:
 async def wait_until(
     pilot: Pilot[None], condition: Callable[[], bool], timeout: float = 5.0
 ) -> None:
-    """Let the app run until `condition()` is true.
+    """Let the app run until `condition()` is true, also after a layout of what changed.
+
+    The handler that makes the condition true can also show a widget, which gets its size only
+    after the widgets have handled their messages and the screen has done its layout. So a true
+    condition is followed by one short pause, and checked again. The last step before the
+    return is that check, so a test can rely on the state that the condition describes.
 
     Raises:
         AssertionError: The condition is still false after `timeout` seconds.
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
-    while not condition():
-        if loop.time() > deadline:
-            raise AssertionError("The condition did not become true in time.")
-        await pilot.pause(0.02)
+    while True:
+        while not condition():
+            if loop.time() > deadline:
+                raise AssertionError("The condition did not become true in time.")
+            await pilot.pause(0.02)
+        await pilot.pause(0)
+        if condition():
+            return
