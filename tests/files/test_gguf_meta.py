@@ -114,18 +114,26 @@ def test_a_multi_gigabyte_file_opens_fast_and_is_not_read(tmp_path: Path) -> Non
     writer.write_kv_data_to_file()
     writer.write_ti_data_to_file()
     writer.close()
+    # A write of the last byte, not `truncate()`: on Windows, Python's `truncate()` writes every
+    # zero byte of the extension (3 s and 3 GiB of disk writes here). After the write of one
+    # byte, the file has the same size; Linux keeps it sparse, and NTFS writes no zeros.
     with file.open("r+b") as handle:
-        handle.truncate(file.stat().st_size + 64 + size)
-    assert file.stat().st_size > size
-    gc.collect()
-    process = psutil.Process()
-    before = process.memory_info().rss
+        handle.seek(file.stat().st_size + 64 + size - 1)
+        handle.write(b"\0")
+    try:
+        assert file.stat().st_size > size
+        gc.collect()
+        process = psutil.Process()
+        before = process.memory_info().rss
 
-    started = time.perf_counter()
-    metadata = read_gguf_metadata(file)
-    elapsed = time.perf_counter() - started
+        started = time.perf_counter()
+        metadata = read_gguf_metadata(file)
+        elapsed = time.perf_counter() - started
 
-    assert metadata.context_length == 131072
-    assert metadata.block_count == 80
-    assert elapsed < 5.0
-    assert process.memory_info().rss - before < 200 * 1024**2
+        assert metadata.context_length == 131072
+        assert metadata.block_count == 80
+        assert elapsed < 5.0
+        assert process.memory_info().rss - before < 200 * 1024**2
+    finally:
+        # NTFS keeps 3 GiB of disk for the file, and pytest keeps the folders of three runs.
+        file.unlink()
