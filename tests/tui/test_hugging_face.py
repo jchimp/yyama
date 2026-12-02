@@ -20,6 +20,7 @@ from yyama.tui.screens.hugging_face import (
     RESULT_COLUMNS,
     HuggingFaceScreen,
     fit_columns,
+    fit_to_content,
     format_count,
 )
 from yyama.tui.screens.profiles import NewProfileTask
@@ -359,6 +360,40 @@ def test_fit_columns_drops_the_least_important_column_first() -> None:
     files = fit_columns(FILE_COLUMNS, 40)
     assert [c.label for c in files] == ["Quant", "Size", "Parts", "State"]
     assert [c.label for c in fit_columns(FILE_COLUMNS, 90)][-1] == "File"
+
+
+def test_fit_to_content_shrinks_fixed_columns_and_hides_empty_ones() -> None:
+    rows = [
+        {
+            "Repository": "a/b",
+            "Downloads": "1.2k",
+            "Likes": "3",
+            "Updated": "2024-10-31",
+            "Gated": "",
+        },
+        {
+            "Repository": "c/d",
+            "Downloads": "812",
+            "Likes": "10",
+            "Updated": "2024-11-01",
+            "Gated": "",
+        },
+    ]
+    fitted = fit_to_content(RESULT_COLUMNS, rows)
+    # No row is gated: the column goes, and its room is the name's.
+    assert [c.label for c in fitted] == ["Repository", "Downloads", "Likes", "Updated"]
+    widths = {c.label: c.width for c in fitted}
+    # A header can be wider than the values; a value never gets less than the header.
+    assert widths == {"Repository": None, "Downloads": 9, "Likes": 5, "Updated": 10}
+    rows[1]["Gated"] = "gated"
+    assert [c.label for c in fit_to_content(RESULT_COLUMNS, rows)][-1] == "Gated"
+    # Fewer rows than columns can show: no rows at all keeps the header widths.
+    assert [c.label for c in fit_to_content(RESULT_COLUMNS, [])] == [
+        "Repository",
+        "Downloads",
+        "Likes",
+        "Updated",
+    ]
 
 
 def test_format_count() -> None:

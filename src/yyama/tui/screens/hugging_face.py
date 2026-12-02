@@ -6,7 +6,7 @@ when the user changes the tab, and the transfer bar shows it everywhere. This sc
 state of its pull in place too.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import ClassVar
 
 from rich.text import Text
@@ -61,6 +61,8 @@ class _Column:
     min_width: int = 0
     """For the flexible column: the least width worth showing. Under it, the column is dropped
     (when its rank allows it) and the others keep their width."""
+    hide_empty: bool = False
+    """Leave the column out while no row has a value in it, so that the name gets its room."""
 
 
 RESULT_COLUMNS = (
@@ -68,17 +70,38 @@ RESULT_COLUMNS = (
     _Column("Downloads", 9, right=True),
     _Column("Likes", 6, right=True, drop_rank=2),
     _Column("Updated", 10, drop_rank=3),
-    _Column("Gated", 5, drop_rank=1),
+    _Column("Gated", 5, drop_rank=1, hide_empty=True),
 )
 FILE_COLUMNS = (
     _Column("Quant", 10),
     _Column("Size", 9, right=True),
     _Column("Parts", 5, right=True, drop_rank=1),
-    _Column("State", 11),
+    _Column("State", 11, hide_empty=True),
     # The file name is long and the quantization tells the files apart, so it goes first. The
     # name of the selected file is shown under the table.
     _Column("File", None, drop_rank=2, min_width=14),
 )
+
+
+def fit_to_content(columns: tuple[_Column, ...], rows: list[dict[str, str]]) -> tuple[_Column, ...]:
+    """Shrink each fixed column to its content, and leave out the empty ones that may go.
+
+    The width of a fixed column is the most that it takes. A table of short values then gives
+    the room that is left to the flexible column.
+
+    Args:
+        columns: All columns, in order.
+        rows: The cells of the rows, by column label.
+    """
+    result: list[_Column] = []
+    for column in columns:
+        cells = [len(row[column.label]) for row in rows]
+        if column.hide_empty and not any(cells):
+            continue
+        if column.width is not None:
+            column = replace(column, width=min(column.width, max([len(column.label), *cells])))
+        result.append(column)
+    return tuple(result)
 
 
 def fit_columns(columns: tuple[_Column, ...], available: int) -> list[_Column]:
@@ -517,7 +540,7 @@ class HuggingFaceScreen(YyamaScreen):
     ) -> None:
         """Rebuild a table for its width and keep the row under the cursor."""
         ascii_mode = is_ascii(self)
-        shown = fit_columns(columns, table.size.width)
+        shown = fit_columns(fit_to_content(columns, rows), table.size.width)
         cursor = table.cursor_row
         table.clear(columns=True)
         for column in shown:
