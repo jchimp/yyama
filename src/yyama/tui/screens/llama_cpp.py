@@ -39,6 +39,7 @@ from yyama.tui.widgets.action_bar import ActionBar
 from yyama.tui.widgets.dialogs import ConfirmDialog
 from yyama.tui.widgets.glyphs import Glyphs, glyphs_for
 from yyama.tui.widgets.notice import show_error, show_info, show_warning
+from yyama.tui.widgets.path_text import PathText
 from yyama.tui.widgets.transfer_bar import progress_bar_text
 
 LOOKUP_TITLE = "Release lookup"
@@ -56,6 +57,14 @@ _EMPTY_TEXT = (
     "up first, and nothing is downloaded before you confirm.\n\n"
     "Next: pull a model on the Hugging Face tab, then make a profile."
 )
+
+
+def _relative_program(row: InstallRow) -> str:
+    """Return the program of an install relative to its folder, as the record stores it."""
+    try:
+        return str(row.server.relative_to(row.folder))
+    except ValueError:
+        return str(row.server)
 
 
 class InstallsTable(DataTable[str]):
@@ -413,10 +422,11 @@ class LlamaCppScreen(YyamaScreen):
                     )
             with Vertical(id="side"):
                 with Vertical(id="details-panel", classes="panel"):
-                    # Two texts of the same facts: a long path breaks badly in the narrow
-                    # side column, so the wide layout puts each path under its label.
+                    yield Static("", id="details-title", markup=False)
+                    with HorizontalGroup(id="folder-row"):
+                        yield Static("Folder:", id="folder-label", markup=False)
+                        yield PathText(id="folder")
                     yield Static("", id="details", markup=False)
-                    yield Static("", id="details-stacked", markup=False)
                 with Vertical(id="progress-panel", classes="panel"):
                     yield Static("", id="progress-head", markup=False)
                     yield Static("", id="progress-bar", markup=False)
@@ -523,8 +533,11 @@ class LlamaCppScreen(YyamaScreen):
 
     def _selected_row(self) -> InstallRow | None:
         overview = self._overview
+        # The footer asks for the state of the actions before the body of the screen exists.
+        if overview is None or not self.query(InstallsTable):
+            return None
         table = self.query_one(InstallsTable)
-        if overview is None or table.row_count == 0:
+        if table.row_count == 0:
             return None
         index = table.cursor_row
         return overview.rows[index] if 0 <= index < len(overview.rows) else None
@@ -540,24 +553,29 @@ class LlamaCppScreen(YyamaScreen):
 
     def _show_details(self) -> None:
         row = self._selected_row()
-        inline = self.query_one("#details", Static)
-        stacked = self.query_one("#details-stacked", Static)
+        title = self.query_one("#details-title", Static)
+        folder = self.query_one("#folder", PathText)
+        details = self.query_one("#details", Static)
+        self.query_one("#folder-row").display = row is not None
         if row is None:
-            inline.update("")
-            stacked.update("")
+            title.update("")
+            folder.set_value("")
+            details.update("")
             return
         glyphs = glyphs_for(self)
-        title = f"{row.install.id}   {glyphs.ok} default" if row.is_default else row.install.id
+        title.update(
+            f"{row.install.id}   {glyphs.ok} default" if row.is_default else row.install.id
+        )
+        folder.set_value(str(row.folder))
         if row.used_by:
             names = ", ".join(f"{item.name} (port {item.port})" for item in row.used_by)
             used = f"In use by: {names}"
         else:
             used = "In use by: no running server"
         missing = [] if row.folder_exists else [f"{glyphs.problem} The folder is missing."]
-        inline_lines = [title, f"Folder:  {row.folder}", f"Program: {row.server}", used, *missing]
-        stacked_lines = [title, "Folder:", f"  {row.folder}", "Program:", f"  {row.server}"]
-        inline.update("\n".join(inline_lines))
-        stacked.update("\n".join([*stacked_lines, used, *missing]))
+        # The record stores the program relative to the folder, so the folder is not repeated.
+        program = f"Program: {_relative_program(row)}"
+        details.update("\n".join([program, used, *missing]))
 
     # -- transfers ------------------------------------------------------------------------
 

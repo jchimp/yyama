@@ -31,7 +31,7 @@ LlamaCppScreen #installs-panel {
 }
 
 LlamaCppScreen.-wide #installs-panel {
-    width: 2fr;
+    width: 1fr;
 }
 
 LlamaCppScreen #installs {
@@ -55,20 +55,29 @@ LlamaCppScreen #side {
 }
 
 LlamaCppScreen.-wide #side {
+    width: 40%;
+    min-width: 44;
+    max-width: 64;
     height: 1fr;
 }
 
 LlamaCppScreen #details,
-LlamaCppScreen #details-stacked {
+LlamaCppScreen #details-title,
+LlamaCppScreen #folder-row {
     height: auto;
 }
 
-LlamaCppScreen.-wide #details {
-    display: none;
+LlamaCppScreen #details-title {
+    text-style: bold;
 }
 
-LlamaCppScreen.-narrow #details-stacked {
-    display: none;
+LlamaCppScreen #folder-label {
+    width: 8;
+    color: $text-muted;
+}
+
+LlamaCppScreen #folder {
+    width: 1fr;
 }
 
 LlamaCppScreen #progress-head {
