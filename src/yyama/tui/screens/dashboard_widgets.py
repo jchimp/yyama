@@ -22,6 +22,7 @@ from yyama.tui.app_access import app_of
 from yyama.tui.context import is_ascii
 from yyama.tui.screens.dashboard_model import NOT_AVAILABLE, format_used_of_total
 from yyama.tui.services.servers import GpuHistory, GpuSample, HardwareSample, History
+from yyama.tui.widgets.line_chart import ChartSeries, LineChart
 from yyama.tui.widgets.sparkline_panel import SparklinePanel, format_percent
 
 _GIB = 1024**3
@@ -41,12 +42,35 @@ def short_gpu_name(name: str | None) -> str:
     return name
 
 
-def _degrees(ascii_mode: bool) -> str:
-    return " C" if ascii_mode else "°C"
+def format_temperature(value: float, ascii_mode: bool) -> str:
+    """Write a temperature with no decimals: `71°C`, or `71 C` in ASCII mode.
+
+    Args:
+        value: Degrees Celsius.
+        ascii_mode: True when the degree sign must not be used.
+    """
+    return f"{value:.0f}{' C' if ascii_mode else '°C'}"
 
 
-class GpuGroup(Vertical):
-    """One GPU: a title line (name, power), and load, VRAM and temperature with their charts."""
+def format_watts(value: float) -> str:
+    """Write a power with no decimals: `287 W`.
+
+    Args:
+        value: Watts.
+    """
+    return f"{value:.0f} W"
+
+
+def _empty_gpu_history() -> GpuHistory:
+    return GpuHistory([], [], [], [])
+
+
+class GpuGroup(Horizontal):
+    """One GPU: its load and its VRAM, each with a small chart.
+
+    The wide screen hides the load here, because the load chart of the panel has it as a
+    line. Power and temperature are on the cards of the screen.
+    """
 
     def __init__(self, index: int) -> None:
         """Make the group of one GPU.
@@ -54,35 +78,25 @@ class GpuGroup(Vertical):
         Args:
             index: The NVML index of the GPU.
         """
-        super().__init__(classes="gpu-group", id=f"gpu-{index}")
+        super().__init__(classes="gpu-group hw-row", id=f"gpu-{index}")
         self.index = index
         self._gpu: GpuSample = GpuSample(index)
-        self._history: GpuHistory = GpuHistory([], [], [])
+        self._history: GpuHistory = _empty_gpu_history()
 
     def compose(self) -> ComposeResult:
-        """Make the title and the three charts."""
-        yield Static("", classes="gpu-title", markup=False)
-        with Horizontal(classes="hw-row"):
-            yield SparklinePanel("load", classes="gpu-load")
-            # The VRAM text is the longest: `VRAM 18.2/24.0 GiB 76%`. Its panel is wider.
-            yield SparklinePanel("VRAM", format_value=self._vram_text, classes="gpu-vram")
-            yield SparklinePanel("temp", format_value=self._temperature_text, classes="gpu-temp")
+        """Make the two charts."""
+        yield SparklinePanel(f"GPU {self.index} load", classes="gpu-load hw-compact")
+        yield SparklinePanel(
+            f"GPU {self.index} VRAM", format_value=self._vram_text, classes="gpu-vram"
+        )
 
     def on_mount(self) -> None:
         """Show the data that came before the mount."""
-        # The charts are inside a row, and Textual can mount that row after this event.
+        # Textual can mount the charts after this event.
         self.call_after_refresh(self._apply)
 
     def _vram_text(self, value: float) -> str:
         return format_used_of_total(value, self._gpu.vram_total_bytes)
-
-    def _temperature_text(self, value: float) -> str:
-        return f"{value:.0f}{_degrees(is_ascii(self))}"
-
-    def title_text(self) -> str:
-        """The title line: `GPU 0  RTX 3090  power 350 W`."""
-        power = NOT_AVAILABLE if self._gpu.power_w is None else f"{self._gpu.power_w:.0f} W"
-        return f"GPU {self.index}  {short_gpu_name(self._gpu.name)}  power {power}"
 
     def show(self, gpu: GpuSample, history: GpuHistory) -> None:
         """Show a new sample and the series.
@@ -99,16 +113,20 @@ class GpuGroup(Vertical):
     def _apply(self) -> None:
         # A sample can come between the mount of this group and the mount of its charts. It
         # is kept in `_gpu` and `_history`, and the call after the refresh shows it.
-        if not self.query(".gpu-temp"):
+        if not self.query(".gpu-vram"):
             return
-        self.query_one(".gpu-title", Static).update(self.title_text())
         self.query_one(".gpu-load", SparklinePanel).update_values(self._history.load_percent)
         self.query_one(".gpu-vram", SparklinePanel).update_values(self._history.vram_used_bytes)
-        self.query_one(".gpu-temp", SparklinePanel).update_values(self._history.temperature_c)
 
 
 class HardwarePanel(Vertical):
-    """CPU, RAM and each NVIDIA GPU, each with its chart and its current value as text."""
+    """The load of the CPU and of each NVIDIA GPU as one line chart; RAM and VRAM as text.
+
+    On a narrow screen the line chart has no room: `dashboard.tcss` hides it and shows the
+    small charts with the class `hw-compact` (CPU, GPU load) in its place.
+    """
+
+    TITLE = "Hardware"
 
     def __init__(self, *, id: str | None = None, classes: str | None = None) -> None:
         """Make the panel.
@@ -119,11 +137,14 @@ class HardwarePanel(Vertical):
         """
         super().__init__(id=id, classes=classes)
         self._hardware: HardwareSample | None = None
+        self.border_title = self.TITLE
 
     def compose(self) -> ComposeResult:
-        """Make the CPU and RAM line, the GPU note and the place of the GPU groups."""
+        """Make the load chart, the CPU and RAM line, the GPU note and the GPU groups."""
+        # 0 to 100 always: a load of 10% must not look like a full machine.
+        yield LineChart(format_value=format_percent, y_max=100, id="load")
         with Horizontal(classes="hw-row"):
-            yield SparklinePanel("CPU", id="cpu")
+            yield SparklinePanel("CPU", id="cpu", classes="hw-compact")
             yield SparklinePanel("RAM", format_value=self._ram_text, id="ram")
         yield Static("Waiting for the first sample.", id="gpu-note", markup=False)
         yield Vertical(id="gpus")
@@ -141,6 +162,16 @@ class HardwarePanel(Vertical):
         """The groups that are shown, in index order."""
         return list(self.query(GpuGroup))
 
+    @staticmethod
+    def title_text(hardware: HardwareSample) -> str:
+        """The title of the panel, with the GPU names: `Hardware: RTX 3090`.
+
+        Args:
+            hardware: The newest sample.
+        """
+        names = ", ".join(short_gpu_name(gpu.name) for gpu in hardware.gpus)
+        return f"{HardwarePanel.TITLE}: {names}" if names else HardwarePanel.TITLE
+
     def show(self, hardware: HardwareSample, history: History) -> None:
         """Show a new sample and the series.
 
@@ -149,6 +180,19 @@ class HardwarePanel(Vertical):
             history: All series.
         """
         self._hardware = hardware
+        self.border_title = self.title_text(hardware)
+        gpu_series = {
+            gpu.index: history.gpus.get(gpu.index, _empty_gpu_history()) for gpu in hardware.gpus
+        }
+        self.query_one("#load", LineChart).set_series(
+            [
+                ChartSeries("CPU", history.cpu_percent),
+                *(
+                    ChartSeries(f"GPU {index}", series.load_percent)
+                    for index, series in gpu_series.items()
+                ),
+            ]
+        )
         self.query_one("#cpu", SparklinePanel).update_values(history.cpu_percent)
         self.query_one("#ram", SparklinePanel).update_values(history.ram_percent)
         note = self.query_one("#gpu-note", Static)
@@ -170,8 +214,7 @@ class HardwarePanel(Vertical):
                     groups[index] = GpuGroup(index)
                     container.mount(groups[index])
         for gpu in hardware.gpus:
-            series = history.gpus.get(gpu.index, GpuHistory([], [], []))
-            groups[gpu.index].show(gpu, series)
+            groups[gpu.index].show(gpu, gpu_series[gpu.index])
 
 
 # --- Server table ----------------------------------------------------------------------------

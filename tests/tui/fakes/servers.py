@@ -181,11 +181,12 @@ class FakeServers:
             used, total = hardware.ram_used_bytes, hardware.ram_total_bytes
             self._ram.append(None if used is None or not total else used / total * 100)
             for gpu in hardware.gpus:
-                series = self._gpus.setdefault(gpu.index, GpuHistory([], [], []))
+                series = self._gpus.setdefault(gpu.index, GpuHistory([], [], [], []))
                 series.load_percent.append(gpu.load_percent)
                 vram = gpu.vram_used_bytes
                 series.vram_used_bytes.append(None if vram is None else float(vram))
                 series.temperature_c.append(gpu.temperature_c)
+                series.power_w.append(gpu.power_w)
             names = {item.name for item in self.stats}
             for gone in [name for name in self._servers if name not in names]:
                 del self._servers[gone]
@@ -205,6 +206,7 @@ class FakeServers:
                         list(item.load_percent),
                         list(item.vram_used_bytes),
                         list(item.temperature_c),
+                        list(item.power_w),
                     )
                     for index, item in self._gpus.items()
                 },

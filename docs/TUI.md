@@ -184,8 +184,8 @@ Use these. Do not copy them.
 
 | Widget | Use |
 |---|---|
-| `LineChart` | A line chart with axes. `set_series([ChartSeries("gen", ring.to_list())])`. |
-| `SparklinePanel` | Label, current value (`n/a` for None) and a one-line chart. |
+| `LineChart` | A line chart with axes. `set_series([ChartSeries("gen", ring.to_list())])`. `y_max=100` fixes the scale. |
+| `SparklinePanel` | Label, current value (`n/a` for None) and a one-line chart. An empty label shows the value only (the Dashboard cards). |
 | `ActionBar` | Buttons for screen keys. |
 | `ConfirmDialog`, `TextInputDialog` | Modal questions. |
 | `show_error`, `show_info`, `show_warning` | Messages. |

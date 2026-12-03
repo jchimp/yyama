@@ -20,7 +20,14 @@ from yyama.core.clock import Clock
 from yyama.core.errors import YyamaError
 from yyama.core.schemas import RunningServer
 from yyama.metrics.hardware import sample_hardware
-from yyama.metrics.sampler import GpuHistory, History, ServerStats, StatsSampler, StatsSnapshot
+from yyama.metrics.sampler import (
+    GpuHistory,
+    History,
+    ServerHistory,
+    ServerStats,
+    StatsSampler,
+    StatsSnapshot,
+)
 from yyama.metrics.types import GpuSample, HardwareSample
 from yyama.server import external as external_module
 from yyama.server import logs as logs_module
@@ -43,6 +50,7 @@ __all__ = [
     "History",
     "ManagedServer",
     "RealServers",
+    "ServerHistory",
     "ServerList",
     "ServerState",
     "ServerStats",

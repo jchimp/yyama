@@ -175,6 +175,7 @@ def test_history_has_a_fixed_length_and_series_for_hardware(fake_clock: FakeCloc
             vram_used_bytes=2000,
             vram_total_bytes=8000,
             temperature_c=71.0,
+            power_w=350.0,
         ),
     )
     sampler = world.sampler(capacity=3)
@@ -189,6 +190,7 @@ def test_history_has_a_fixed_length_and_series_for_hardware(fake_clock: FakeCloc
     assert gpu.load_percent == [87.0] * 3
     assert gpu.vram_used_bytes == [2000.0] * 3
     assert gpu.temperature_c == [71.0] * 3
+    assert gpu.power_w == [350.0] * 3
 
 
 def test_a_gpu_that_disappears_loses_its_history(fake_clock: FakeClock) -> None:
