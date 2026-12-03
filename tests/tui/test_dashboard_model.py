@@ -11,6 +11,7 @@ from yyama.tui.screens.dashboard_model import (
     SetupStatus,
     build_rows,
     checklist,
+    combine_series,
     context_text,
     figures_lines,
     format_bytes,
@@ -77,3 +78,12 @@ def test_the_checklist_keeps_the_order_of_the_work() -> None:
     assert [item.done for item in items] == [True, False, False]
     assert items[1].text == "Download a model: tab Hugging Face (key 2)."
     assert SetupStatus(True, True, True).complete
+
+
+def test_series_of_several_gpus_are_joined_at_their_end() -> None:
+    # The second GPU appeared one sample later; None is a sample with no reading.
+    first = [100.0, 200.0, None, None]
+    second = [50.0, 60.0, None]
+    assert combine_series([first, second], sum) == [100.0, 250.0, 60.0, None]
+    assert combine_series([first, second], max) == [100.0, 200.0, 60.0, None]
+    assert combine_series([], sum) == []

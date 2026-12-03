@@ -131,6 +131,7 @@ class GpuHistory:
     load_percent: list[float | None]
     vram_used_bytes: list[float | None]
     temperature_c: list[float | None]
+    power_w: list[float | None]
 
 
 @dataclass(frozen=True)
@@ -164,6 +165,7 @@ class _GpuBuffers:
     load: RingBuffer[float | None]
     vram: RingBuffer[float | None]
     temperature: RingBuffer[float | None]
+    power: RingBuffer[float | None]
 
 
 type _ServerKey = tuple[str, int, datetime]
@@ -266,6 +268,7 @@ class StatsSampler:
                         load_percent=buffers.load.to_list(),
                         vram_used_bytes=buffers.vram.to_list(),
                         temperature_c=buffers.temperature.to_list(),
+                        power_w=buffers.power.to_list(),
                     )
                     for index, buffers in self._gpus.items()
                 },
@@ -351,13 +354,16 @@ class StatsSampler:
             for gpu in hardware.gpus:
                 buffers = self._gpus.setdefault(
                     gpu.index,
-                    _GpuBuffers(RingBuffer(size), RingBuffer(size), RingBuffer(size)),
+                    _GpuBuffers(
+                        RingBuffer(size), RingBuffer(size), RingBuffer(size), RingBuffer(size)
+                    ),
                 )
                 buffers.load.push(gpu.load_percent)
                 buffers.vram.push(
                     None if gpu.vram_used_bytes is None else float(gpu.vram_used_bytes)
                 )
                 buffers.temperature.push(gpu.temperature_c)
+                buffers.power.push(gpu.power_w)
             for index in [
                 index for index in self._gpus if index not in {g.index for g in hardware.gpus}
             ]:

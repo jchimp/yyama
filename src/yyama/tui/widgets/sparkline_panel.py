@@ -62,7 +62,7 @@ class SparklinePanel(Widget):
         """Make the panel.
 
         Args:
-            label: The name, for example `CPU`.
+            label: The name, for example `CPU`. Empty: the head line is the value only.
             format_value: Makes the text of a value, for example `23%`.
             id: The widget id.
             classes: CSS classes.
@@ -87,7 +87,7 @@ class SparklinePanel(Widget):
         return NOT_AVAILABLE if newest is None else self._format_value(newest)
 
     def _head_text(self) -> str:
-        return f"{self._label} {self.value_text}"
+        return f"{self._label} {self.value_text}".lstrip()
 
     def update_values(self, values: Sequence[float | None]) -> None:
         """Show new values.

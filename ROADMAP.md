@@ -51,6 +51,7 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Check | VRAM used was 0.3 GiB above `nvidia-smi`: the old NVML call counts reserved memory | merged (#23) |
 | Polish | Narrow details panels and cut names on four tabs; a possible stop on the llama.cpp tab | merged (#24) |
 | Speed | The test suite: 226 s to 161 s, and two flaky tests fixed | in review (#25) |
+| Change | New Dashboard layout: cards (token rates, GPU watts, GPU temperature), a CPU and GPU load line chart, the log over the full width at the bottom | in review |
 | Polish | Scroll bars and drop-down arrows are not ASCII in `--ascii` mode (drawn by Textual) | todo |
 | Test | Manual checks of every screen in Windows Terminal, by the author | in progress |
 | Test | One run of the whole flow on a Linux server, by the author | todo |

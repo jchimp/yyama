@@ -3,7 +3,7 @@
 No widget and no service call here, so each rule has a direct test.
 """
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -246,6 +246,27 @@ def format_rate(value: float | None) -> str:
         value: The rate, or None.
     """
     return NOT_AVAILABLE if value is None else f"{value:.1f}"
+
+
+def combine_series(
+    series: Sequence[Sequence[float | None]], combine: Callable[[Iterable[float]], float]
+) -> list[float | None]:
+    """Make one series from the series of several GPUs: the total power, the highest heat.
+
+    The series end at the same moment and a GPU that appeared later has a shorter one, so they
+    are aligned at their end. A moment at which no series has a reading gives None.
+
+    Args:
+        series: The series, each oldest first.
+        combine: Makes one value from the readings of one moment, for example `sum` or `max`.
+    """
+    length = max((len(item) for item in series), default=0)
+    result: list[float | None] = []
+    for back in range(length, 0, -1):
+        values = [item[-back] for item in series if len(item) >= back]
+        readings = [value for value in values if value is not None]
+        result.append(combine(readings) if readings else None)
+    return result
 
 
 def format_count(value: int | float | None) -> str:

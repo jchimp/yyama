@@ -1,4 +1,4 @@
-"""The Dashboard tab (PRD 5.1, 5.2): servers, token chart, hardware charts, log and actions.
+"""The Dashboard tab (PRD 5.1, 5.2): servers, cards, token and load charts, log, actions.
 
 The statistics loop lives here, as one async worker of this screen. The Dashboard is the
 first mode of the app and a mode keeps its screen until the app quits, so the worker runs for
@@ -12,6 +12,7 @@ statistics.
 import asyncio
 import threading
 import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
@@ -21,7 +22,7 @@ from rich.text import Text
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Container, Vertical
+from textual.containers import Container, Horizontal, Vertical
 from textual.message import Message
 from textual.theme import Theme
 from textual.widgets import DataTable, Log, Static
@@ -29,6 +30,7 @@ from textual.widgets import DataTable, Log, Static
 from yyama.core.errors import YyamaError
 from yyama.core.schemas import Profile
 from yyama.tui.app_access import app_of
+from yyama.tui.context import is_ascii
 from yyama.tui.screens.base import NARROW, WIDE, WIDE_MIN_COLUMNS, YyamaScreen
 from yyama.tui.screens.dashboard_model import (
     NOT_AVAILABLE,
@@ -37,6 +39,7 @@ from yyama.tui.screens.dashboard_model import (
     SetupStatus,
     build_rows,
     checklist,
+    combine_series,
     figures_lines,
     format_rate,
     profile_key,
@@ -49,10 +52,13 @@ from yyama.tui.screens.dashboard_widgets import (
     ServerTable,
     StartFailedDialog,
     TableRow,
+    format_temperature,
+    format_watts,
 )
 from yyama.tui.services.servers import (
     ExternalServer,
     History,
+    ServerHistory,
     ServerList,
     StartOutcome,
     StatsSnapshot,
@@ -65,6 +71,7 @@ from yyama.tui.widgets.dialogs import ConfirmDialog
 from yyama.tui.widgets.glyphs import glyphs_for
 from yyama.tui.widgets.line_chart import ChartSeries, LineChart
 from yyama.tui.widgets.notice import show_error, show_info, show_warning
+from yyama.tui.widgets.sparkline_panel import SparklinePanel
 
 
 @dataclass(frozen=True)
@@ -192,11 +199,18 @@ class DashboardScreen(YyamaScreen):
     # --- Build -------------------------------------------------------------------------------
 
     def compose_body(self) -> ComposeResult:
-        """Make the panels: servers, charts (tokens and hardware) and log."""
+        """Make the panels: servers and cards, charts (tokens and hardware), and the log."""
         with Container(id="dash"):
-            with Vertical(id="servers-panel", classes="panel"):
-                yield ServerTable(id="servers")
-                yield ActionBar("s", "x", "p", "l", "u", id="actions")
+            with Container(id="top"):
+                with Vertical(id="servers-panel", classes="panel"):
+                    yield ServerTable(id="servers")
+                    yield ActionBar("s", "x", "p", "l", "u", id="actions")
+                with Horizontal(id="cards"):
+                    for card_id, title, format_value in self._card_specs():
+                        card = SparklinePanel("", format_value=format_value, id=card_id)
+                        card.add_class("panel", "card")
+                        card.border_title = title
+                        yield card
             with Container(id="charts"):
                 with Vertical(id="tokens-panel", classes="panel"):
                     yield LineChart(unit="t/s", id="tokens")
@@ -209,7 +223,6 @@ class DashboardScreen(YyamaScreen):
     def on_mount(self) -> None:
         """Start the statistics loop and read the lists."""
         self.query_one("#servers-panel").border_title = "Servers"
-        self.query_one("#hardware-panel").border_title = "Hardware"
         self.query_one("#log-panel").border_title = "Log"
         app = app_of(self)
         app.mode_change_signal.subscribe(self, self._on_mode_change)
@@ -477,13 +490,35 @@ class DashboardScreen(YyamaScreen):
         self.query_one(ServerTable).select_key(key)
         self._set_selection(key)
 
-    # --- Charts and figures ------------------------------------------------------------------
+    # --- Cards, charts and figures -----------------------------------------------------------
+
+    def _card_specs(self) -> list[tuple[str, str, Callable[[float], str]]]:
+        """(id, title, text of a value) of each card, in the order of the screen."""
+        return [
+            ("card-gen", "Gen t/s", format_rate),
+            ("card-prompt", "Prompt t/s", format_rate),
+            ("card-watts", "GPU watts", format_watts),
+            ("card-temp", "GPU temp", lambda value: format_temperature(value, is_ascii(self))),
+        ]
+
+    def _render_cards(self, tokens: ServerHistory | None) -> None:
+        def show(card_id: str, values: Sequence[float | None]) -> None:
+            self.query_one(f"#{card_id}", SparklinePanel).update_values(values)
+
+        # No server selected, or one with no statistics: the token cards say `n/a`.
+        show("card-gen", tokens.generated_tokens_per_second if tokens else [])
+        show("card-prompt", tokens.prompt_tokens_per_second if tokens else [])
+        # One card for all GPUs: the power of all together, and the hottest.
+        gpus = list(self._history.gpus.values())
+        show("card-watts", combine_series([gpu.power_w for gpu in gpus], sum))
+        show("card-temp", combine_series([gpu.temperature_c for gpu in gpus], max))
 
     def _render_details(self) -> None:
         row = self._selected_row()
         chart = self.query_one("#tokens", LineChart)
         empty = self.query_one("#tokens-empty", Static)
         panel = self.query_one("#tokens-panel")
+        history: ServerHistory | None = None
         if row is not None and row.kind == "server" and row.state != "loading":
             panel.border_title = f"Tokens per second: {row.name}"
             history = self._history.servers.get(row.name)
@@ -501,6 +536,7 @@ class DashboardScreen(YyamaScreen):
             empty.display = True
             self._set_text("#tokens-empty", self._empty_text(row))
         self._set_text("#figures", "\n".join(figures_lines(row)))
+        self._render_cards(history)
         if self._snapshot is not None:
             self.query_one(HardwarePanel).show(self._snapshot.hardware, self._history)
 

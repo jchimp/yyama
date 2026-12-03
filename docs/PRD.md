@@ -208,24 +208,37 @@ Built with Textual. `yyama tui`. Quit leaves the servers running.
 ```
 ┌ yyama ───────────────────────────────────────────────────────────────────────┐
 │ Dashboard │ Hugging Face │ Files │ Profiles │ llama.cpp │ Settings           │
-├───────────────────────────────┬──────────────────────────────────────────────┤
-│ Servers                       │ Tokens per second          gen ─  prompt ─   │
-│ ● inkling   :8080  42.1 t/s   │  60 ┤        ╭─╮                             │
-│ ○ fast      stopped           │  30 ┤   ╭────╯ ╰──╮                          │
-│ ◌ (external) :9000 pid 4412   │   0 ┼───╯         ╰────────────              │
-│                               ├──────────────────────┬───────────────────────┤
-│ [s] Start  [x] Stop           │ CPU 23%   RAM 41%    │ GPU 0  RTX 3090       │
-│ [p] Profile  [l] Log          │ ▂▃▅▃▂▂▃▆▅▃           │ load 87%  71°C        │
-├───────────────────────────────┤ ▅▅▅▅▅▆▆▆▆▆           │ VRAM 18.2 / 24.0 GiB  │
-│ Log: inkling                  │                      │ ▅▆▇▇▇▇▇▇▇▇            │
-│ srv  update_slots: ...        │                      │                       │
-└───────────────────────────────┴──────────────────────┴───────────────────────┘
+├──────────────────────────────┬───────────┬───────────┬───────────┬───────────┤
+│ Servers                      │ Gen t/s   │ Prompt t/s│ GPU watts │ GPU temp  │
+│ ● inkling   :8080  42.1 t/s  │ 42.1      │ 310.5     │ 287 W     │ 71°C      │
+│ ○ fast      stopped          │ ▂▃▅▆▅▃▂   │ ▁▁▇▁▁▁▁   │ ▅▆▇▇▆▅▅   │ ▅▅▆▆▆▆▆   │
+│ [s] Start [x] Stop [p] [l]   │           │           │           │           │
+├──────────────────────────────┴───────┬───┴───────────┴───────────┴───────────┤
+│ Tokens per second    gen ─  prompt ─ │ Hardware: RTX 3090    CPU ─  GPU 0 ─  │
+│  60 ┤        ╭─╮                     │ 100 ┤     ╭──╮                        │
+│  30 ┤   ╭────╯ ╰──╮                  │  50 ┤─────╯  ╰──╮                     │
+│   0 ┼───╯         ╰────────          │   0 ┼───────────╰──────               │
+│ PID 4412  http://127.0.0.1:8080/v1   │ RAM 41% 26.1/64.0 GiB  ▅▅▅▅▅▆         │
+│                                      │ GPU 0 VRAM 76% 18.2/24.0 GiB  ▅▆▇▇    │
+├──────────────────────────────────────┴───────────────────────────────────────┤
+│ Log: inkling                                                                 │
+│ srv  update_slots: ...                                                       │
+└──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- The token chart is a line chart with axes (`textual-plotext`). The small hardware charts
-  are `Sparkline` widgets with the current value as text next to them.
+- Three bands. Top: the servers, and four cards (generation rate and prompt rate of the
+  selected server, GPU power, GPU temperature), each with its value and a sparkline. Middle:
+  the two line charts, with two thirds of the height that is left. Bottom: the log, over the
+  full width.
+- With more than one GPU, the power card shows the total, the temperature card shows the
+  hottest GPU, and the load chart has one line per GPU.
+- The token chart and the load chart are line charts with axes (`textual-plotext`). The load
+  chart has a fixed scale of 0 to 100%. RAM and VRAM are `Sparkline` widgets with the
+  current value as text next to them.
 - Chart history is 5 minutes at one sample per second. It exists only while the TUI is open.
-- The layout is fluid. Under 100 columns the panels stack.
+- The layout is fluid. Under 100 columns the panels stack: servers, cards, then the token
+  chart next to the hardware panel, which shows the CPU and GPU load as sparklines because a
+  line chart has no room. Under 34 rows the log is hidden there; `l` shows it.
 - The log panel follows the log file of the selected server.
 
 ### 5.3 Behavior

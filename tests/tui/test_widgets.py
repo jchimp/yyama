@@ -78,6 +78,17 @@ async def test_line_chart_with_no_data_shows_n_a() -> None:
         assert chart.legend_text() == "Load  ● gpu n/a"
 
 
+async def test_line_chart_with_a_fixed_top_keeps_its_scale() -> None:
+    chart = LineChart(y_max=100)
+    async with WidgetApp(lambda: [chart]).run_test(size=(60, 16)) as pilot:
+        # A load of 10% must stay low in the chart: the axis does not follow the values.
+        chart.set_series([ChartSeries("CPU", [10.0, 10.0, 10.0])])
+        await pilot.pause()
+        drawn = plain(chart.query_one(".line-chart--plot"))
+        for tick in ("100", "75", "50", "25"):
+            assert tick in drawn
+
+
 async def test_line_chart_in_ascii_mode_has_no_box_characters() -> None:
     chart = LineChart("Rate")
     async with WidgetApp(lambda: [chart], ascii_mode=True).run_test(size=(60, 16)) as pilot:
@@ -103,6 +114,15 @@ async def test_sparkline_panel_shows_the_newest_value_or_n_a() -> None:
         panel.update_values([10.0, None])
         await pilot.pause()
         assert plain(panel.query_one(".sparkline-panel--head", Static)) == "CPU n/a"
+
+
+async def test_sparkline_panel_with_no_label_shows_the_value_only() -> None:
+    panel = SparklinePanel("", format_value=lambda value: f"{value:.0f} W")
+    async with WidgetApp(lambda: [panel]).run_test(size=(40, 6)) as pilot:
+        assert plain(panel.query_one(".sparkline-panel--head", Static)) == "n/a"
+        panel.update_values([350.0])
+        await pilot.pause()
+        assert plain(panel.query_one(".sparkline-panel--head", Static)) == "350 W"
 
 
 async def test_sparkline_panel_with_a_custom_format_in_ascii_mode() -> None:

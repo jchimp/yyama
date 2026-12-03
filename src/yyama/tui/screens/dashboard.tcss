@@ -1,9 +1,11 @@
 /* Styles of the Dashboard tab. Start every rule with DashboardScreen: Textual applies screen
    CSS to the whole app.
 
-   Wide (100 columns or more): a grid of two columns. Left: the servers on top, the log below.
-   Right: the token chart over the hardware panel, over both rows.
-   Narrow: the panels stack: servers, then the token chart next to the hardware, then the
+   Wide (100 columns or more), three bands from top to bottom:
+   - the servers, with the four cards next to them (as high as its content);
+   - the token chart next to the hardware panel (two thirds of the height that is left);
+   - the log, over the full width (one third).
+   Narrow: servers, then the cards, then the token chart next to the hardware panel, then the
    log. When the terminal is short (under 34 rows) the log panel is the first thing to go:
    `l` still shows it on the whole body. */
 
@@ -23,30 +25,26 @@ DashboardScreen.-ascii .panel {
 }
 
 DashboardScreen #dash {
+    layout: vertical;
     height: 1fr;
 }
 
-/* The left column is as wide as the five buttons need; from 140 columns it grows too. */
-DashboardScreen.-wide #dash,
-DashboardScreen.-xwide #dash {
-    layout: grid;
-    grid-size: 2 2;
-    grid-columns: 54 1fr;
-    grid-rows: auto 1fr;
+/* --- Top band: servers and cards --- */
+
+DashboardScreen #top {
+    layout: horizontal;
+    height: auto;
 }
 
-DashboardScreen.-xwide #dash {
-    grid-columns: 2fr 3fr;
-}
-
-DashboardScreen.-wide #charts,
-DashboardScreen.-xwide #charts {
-    row-span: 2;
-}
-
+/* The servers panel is as wide as the five buttons need; from 140 columns it grows too. */
 DashboardScreen #servers-panel {
+    width: 54;
     height: auto;
     padding: 0;
+}
+
+DashboardScreen.-xwide #servers-panel {
+    width: 2fr;
 }
 
 DashboardScreen #servers {
@@ -66,14 +64,42 @@ DashboardScreen #actions KeyButton {
     margin-right: 0;
 }
 
-DashboardScreen #charts {
-    layout: vertical;
+/* The cards are as high as the servers panel next to them, and 4 rows or more. */
+DashboardScreen #cards {
+    width: 1fr;
+    height: 100%;
+    min-height: 4;
+}
+
+DashboardScreen.-xwide #cards {
+    width: 3fr;
+}
+
+DashboardScreen .card {
+    width: 1fr;
+    height: 100%;
+}
+
+DashboardScreen .card > Sparkline {
     height: 1fr;
 }
 
+/* The value is the reason for a card: it is the strongest text of the screen. */
+DashboardScreen .card > .sparkline-panel--head {
+    text-style: bold;
+}
+
+/* --- Middle band: the charts --- */
+
+DashboardScreen #charts {
+    layout: horizontal;
+    height: 2fr;
+    min-height: 12;
+}
+
 DashboardScreen #tokens-panel {
+    width: 1fr;
     height: 1fr;
-    min-height: 9;
 }
 
 DashboardScreen #tokens {
@@ -92,7 +118,12 @@ DashboardScreen #figures {
 }
 
 DashboardScreen #hardware-panel {
-    height: auto;
+    width: 1fr;
+    height: 1fr;
+}
+
+DashboardScreen #load {
+    min-height: 5;
 }
 
 DashboardScreen .hw-row {
@@ -101,34 +132,24 @@ DashboardScreen .hw-row {
 
 DashboardScreen .hw-row SparklinePanel {
     width: 1fr;
-    margin-right: 1;
 }
 
-DashboardScreen .hw-row .gpu-vram {
-    width: 2fr;
-}
-
-DashboardScreen .gpu-title {
-    height: 1;
-    text-style: bold;
-    text-wrap: nowrap;
-    text-overflow: ellipsis;
+/* The load chart has these values as lines. */
+DashboardScreen.-wide .hw-compact,
+DashboardScreen.-xwide .hw-compact {
+    display: none;
 }
 
 DashboardScreen #gpus {
     height: auto;
 }
 
-DashboardScreen .gpu-group {
-    height: auto;
-    margin-top: 1;
-}
-
 DashboardScreen #gpu-note {
     height: auto;
     color: $text-muted;
-    margin-top: 1;
 }
+
+/* --- Bottom band: the log --- */
 
 DashboardScreen #log-panel {
     height: 1fr;
@@ -141,37 +162,46 @@ DashboardScreen #log {
     scrollbar-size-vertical: 1;
 }
 
-/* Narrow: servers on top; the token chart next to the hardware; the log under them. */
-DashboardScreen.-narrow #dash {
+/* --- Narrow --- */
+
+DashboardScreen.-narrow #top {
     layout: vertical;
 }
 
-DashboardScreen.-narrow #charts {
-    layout: horizontal;
-    height: 1fr;
-    min-height: 12;
+DashboardScreen.-narrow #servers-panel,
+DashboardScreen.-narrow #cards {
+    width: 100%;
 }
 
+DashboardScreen.-narrow #cards {
+    height: 4;
+}
+
+/* 24 rows: a card keeps its value and loses its chart, so the charts under it fit. */
+DashboardScreen.-narrow.-short #cards {
+    height: 3;
+    min-height: 3;
+}
+
+DashboardScreen.-narrow.-short .card > .sparkline-panel--line {
+    display: none;
+}
+
+DashboardScreen.-narrow.-short #charts {
+    min-height: 10;
+}
+
+/* A line chart has no room in 34 columns: the small charts take its place. */
 DashboardScreen.-narrow #hardware-panel {
     width: 34;
-    height: 1fr;
+}
+
+DashboardScreen.-narrow #load {
+    display: none;
 }
 
 DashboardScreen.-narrow .hw-row {
     layout: vertical;
-}
-
-DashboardScreen.-narrow .hw-row SparklinePanel {
-    width: 1fr;
-    margin-right: 0;
-}
-
-DashboardScreen.-narrow .gpu-group {
-    margin-top: 0;
-}
-
-DashboardScreen.-narrow #gpu-note {
-    margin-top: 0;
 }
 
 DashboardScreen.-narrow #log-panel {
@@ -182,12 +212,9 @@ DashboardScreen.-narrow.-short #log-panel {
     display: none;
 }
 
-/* The large log: the log fills the body; the other panels wait behind it. */
-DashboardScreen.-log-large #dash {
-    layout: vertical;
-}
+/* --- The large log: the log fills the body; the other panels wait behind it. --- */
 
-DashboardScreen.-log-large #servers-panel,
+DashboardScreen.-log-large #top,
 DashboardScreen.-log-large #charts {
     display: none;
 }

@@ -89,6 +89,7 @@ class LineChart(Widget):
         unit: str = "",
         sample_seconds: float = 1.0,
         format_value: Callable[[float], str] = _format_number,
+        y_max: float | None = None,
         id: str | None = None,
         classes: str | None = None,
     ) -> None:
@@ -99,10 +100,13 @@ class LineChart(Widget):
             unit: The unit after each value in the legend, for example `t/s`.
             sample_seconds: Seconds between two samples, for the x axis.
             format_value: Makes the text of a value in the legend.
+            y_max: The top of the y axis, for example 100 for a percentage. None: the axis
+                follows the highest value.
             id: The widget id.
             classes: CSS classes.
         """
         super().__init__(id=id, classes=classes)
+        self._y_max = y_max
         self._title = title
         self._unit = unit
         self._sample_seconds = sample_seconds
@@ -190,6 +194,12 @@ class LineChart(Widget):
                 color=self._series_color(index),
             )
         # The y axis starts at 0: a rate that falls to half must look like half.
-        plt.ylim(0, highest * 1.1 if highest > 0 else 1)
+        if self._y_max is not None:
+            plt.ylim(0, self._y_max)
+            # Quarters of the scale: plotext would write `83.3` and `16.7`.
+            ticks = [self._y_max * step / 4 for step in range(5)]
+            plt.yticks(ticks, [f"{tick:.0f}" for tick in ticks])
+        else:
+            plt.ylim(0, highest * 1.1 if highest > 0 else 1)
         plt.xlabel("seconds ago")
         canvas.refresh()

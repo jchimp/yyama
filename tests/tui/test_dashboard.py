@@ -64,6 +64,10 @@ def static_text(app: YyamaApp, selector: str) -> str:
     return str(dashboard(app).query_one(selector, Static).render())
 
 
+def card(app: YyamaApp, card_id: str) -> SparklinePanel:
+    return dashboard(app).query_one(f"#{card_id}", SparklinePanel)
+
+
 def profiles(*names: str) -> list[Profile]:
     return [Profile(name=name, model=f"{name}-model") for name in names]
 
@@ -371,6 +375,10 @@ async def test_missing_values_show_n_a_and_no_gpu_is_one_line(
         assert panel.query_one("#cpu", SparklinePanel).value_text == "n/a"
         assert panel.query_one("#ram", SparklinePanel).value_text == "n/a"
         assert panel.gpu_groups == []
+        assert str(panel.border_title) == "Hardware"
+        # A card with no reading says so; it is not an error and not a zero.
+        assert card(app, "card-watts").value_text == "n/a"
+        assert card(app, "card-temp").value_text == "n/a"
         figures = static_text(app, "#figures")
         assert "VRAM n/a" in figures
         assert "http://127.0.0.1:8161/v1" in figures
@@ -388,12 +396,70 @@ async def test_each_gpu_has_its_group_with_its_values(run_tui: RunTui, fakes: Fa
         await wait_until(pilot, lambda: len(panel.gpu_groups) == 2)
         await pilot.pause(0.05)
         first, other = panel.gpu_groups
-        assert first.title_text() == "GPU 0  RTX 3090  power 350 W"
-        assert other.title_text() == "GPU 1  RTX A4000  power n/a"
+        assert str(panel.border_title) == "Hardware: RTX 3090, RTX A4000"
+        load = panel.query_one("#load", LineChart)
+        assert [item.name for item in load.series] == ["CPU", "GPU 0", "GPU 1"]
+        assert "GPU 0 87%" in load.legend_text()
+        assert "GPU 1 n/a" in load.legend_text()
         assert other.query_one(".gpu-load", SparklinePanel).value_text == "n/a"
         assert first.query_one(".gpu-vram", SparklinePanel).value_text == "75% 18.0/24.0 GiB"
         assert panel.query_one("#ram", SparklinePanel).value_text == "41% 13.0/32.0 GiB"
         assert isinstance(first, GpuGroup)
+
+
+async def test_the_cards_show_the_selected_server_and_all_gpus(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    second = GpuSample(1, "NVIDIA RTX A4000", 10.0, 2 * GIB, 16 * GIB, 80.0, 50.0, {})
+    hardware = one_gpu()
+    fakes.servers.hardware = HardwareSample(
+        1.0, 23.0, 13 * GIB, 32 * GIB, None, (*hardware.gpus, second)
+    )
+    async with run_tui() as (app, pilot):
+        await wait_until(pilot, lambda: card(app, "card-gen").value_text == "42.0")
+        assert card(app, "card-prompt").value_text == "120.0"
+        # The power of both GPUs together, and the hotter of the two.
+        assert card(app, "card-watts").value_text == "400 W"
+        assert card(app, "card-temp").value_text == "80°C"
+        assert str(card(app, "card-watts").border_title) == "GPU watts"
+        # A stopped profile has no rates; the GPU cards do not depend on the selection.
+        table(app).select_key("p:fast")
+        await wait_until(pilot, lambda: card(app, "card-gen").value_text == "n/a")
+        assert card(app, "card-prompt").value_text == "n/a"
+        assert card(app, "card-watts").value_text == "400 W"
+
+
+async def test_the_wide_layout_has_the_log_over_the_full_width_at_the_bottom(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui(size=(120, 40)) as (app, pilot):
+        screen = dashboard(app)
+        await wait_until(pilot, lambda: table(app).keys[:1] == ["p:smol"])
+        assert screen.has_class("-wide")
+        body = screen.query_one("#dash").region
+        servers = screen.query_one("#servers-panel").region
+        cards = screen.query_one("#cards").region
+        tokens = screen.query_one("#tokens-panel").region
+        hardware = screen.query_one("#hardware-panel").region
+        log = screen.query_one("#log-panel").region
+        # Top band: the cards next to the servers, and as high.
+        assert cards.x >= servers.right
+        assert cards.height == servers.height
+        # Middle band: the two charts side by side.
+        assert tokens.y >= servers.bottom
+        assert hardware.x >= tokens.right
+        assert hardware.y == tokens.y
+        # Bottom band: the log, as wide as the body, and smaller than the charts.
+        assert log.y >= tokens.bottom
+        assert log.width == body.width
+        assert log.bottom == body.bottom
+        assert tokens.height > log.height
+        # The load chart has the CPU and the GPU load: their small charts are not shown.
+        assert screen.query_one("#load").display
+        assert not screen.query_one("#cpu").display
+        assert not screen.query_one(".gpu-load").display
 
 
 async def test_the_narrow_layout_stacks_and_hides_the_log_first(
@@ -410,6 +476,13 @@ async def test_the_narrow_layout_stacks_and_hides_the_log_first(
         assert tokens.y >= servers.bottom
         assert hardware.x >= tokens.right
         assert hardware.bottom <= 23
+        cards = screen.query_one("#cards").region
+        assert servers.bottom <= cards.y
+        assert cards.bottom <= tokens.y
+        # No room for the load chart: the small charts of CPU and GPU load take its place.
+        assert not screen.query_one("#load").display
+        assert screen.query_one("#cpu").display
+        assert screen.query_one(".gpu-load").display
         assert not screen.query_one("#log-panel").display
         # The log is still one key away.
         await pilot.press("l")
@@ -428,7 +501,9 @@ async def test_the_large_log_follows_pauses_and_returns(
         await wait_until(pilot, lambda: screen.check_action("view_log", ()) is True)
         await pilot.press("l")
         assert screen.has_class(LARGE_LOG)
-        assert not screen.query_one("#servers-panel").display
+        # The servers and the cards are in the top band.
+        assert not screen.query_one("#top").display
+        assert not screen.query_one("#charts").display
         log = screen.query_one("#log", Log)
         assert log.has_focus
         assert "following" in str(screen.query_one("#log-panel").border_title)
