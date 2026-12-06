@@ -4,8 +4,10 @@ Use `glyphs_for(node)` and not a literal box or block character, so that the ASC
 """
 
 from dataclasses import dataclass
+from typing import ClassVar
 
 from textual.dom import DOMNode
+from textual.scrollbar import ScrollBar, ScrollBarRender
 
 from yyama.tui.context import is_ascii
 
@@ -71,6 +73,26 @@ _BOX_TO_ASCII = str.maketrans(
         **dict.fromkeys("╭╮╯╰", "+"),
     }
 )
+
+
+class AsciiScrollBarRender(ScrollBarRender):
+    """A scroll bar with no block characters at the ends of the thumb.
+
+    Textual draws the ends with eighth blocks (`▁` to `▇`). With spaces only, the thumb is a run
+    of whole cells in the bar color, and it moves one cell at a time.
+    """
+
+    VERTICAL_BARS: ClassVar[list[str]] = [" "] * len(ScrollBarRender.VERTICAL_BARS)
+    HORIZONTAL_BARS: ClassVar[list[str]] = [" "] * len(ScrollBarRender.HORIZONTAL_BARS)
+
+
+def use_ascii_scrollbars() -> None:
+    """Draw every scroll bar of the process with ASCII characters only.
+
+    Textual reads the renderer from a class variable of `ScrollBar`, so the change is for the
+    whole process. Call it only where the process runs one app in the ASCII mode (`run_app`).
+    """
+    ScrollBar.renderer = AsciiScrollBarRender
 
 
 def glyphs_for(node: DOMNode) -> Glyphs:

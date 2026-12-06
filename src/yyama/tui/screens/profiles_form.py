@@ -51,6 +51,7 @@ from yyama.tui.screens.profiles_model import (
     profile_from,
 )
 from yyama.tui.services.profiles import FormChoices
+from yyama.tui.widgets.controls import GlyphSelect
 from yyama.tui.widgets.dialogs import ConfirmDialog
 from yyama.tui.widgets.glyphs import glyphs_for
 from yyama.tui.widgets.notice import error_text, show_info
@@ -325,7 +326,7 @@ class ProfileFormScreen(ModalScreen[str | None]):
         help_text: str | None = None,
     ) -> ComposeResult:
         value = self._initial[field_id]
-        control: Select[str] = Select(
+        control: Select[str] = GlyphSelect(
             options,
             allow_blank=not options,
             value=value if any(option[1] == value for option in options) else Select.NULL,
@@ -393,7 +394,7 @@ class ProfileFormScreen(ModalScreen[str | None]):
             control = Input(value=text, placeholder="(default)", id=field_id, compact=True)
         else:
             options = [("(default)", NONE_VALUE), *((word, word) for word in words)]
-            control = Select(
+            control = GlyphSelect(
                 options,
                 allow_blank=False,
                 value=text,
