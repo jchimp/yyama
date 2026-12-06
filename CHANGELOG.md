@@ -2,19 +2,21 @@
 
 All notable changes to this project are recorded in this file.
 
-The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the
-versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), except for
+the version headings, which the release script writes. The versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Rules for this file (release scripts read it, so keep the structure exact):
 
-- New entries go under `## [Unreleased]`, in one of these groups, in this order:
+- New entries go under `## Unreleased`, in one of these groups, in this order:
   `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`, `### Security`.
 - One bullet per change that a user can see. Write what changed for the user, not how the
   code changed. End the bullet with the pull request number in parentheses.
-- A release renames `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and adds a new empty
-  `## [Unreleased]` above it.
-- Until version 0.1.0 there is no usable release. The records PR after each build wave adds
-  the bullets of that wave (see `ROADMAP.md`).
+- Do not write a version heading by hand. `scripts/release.ps1 -Version X.Y.Z -Apply` turns
+  the `## Unreleased` heading into `## X.Y.Z (YYYY-MM-DD)` and adds a new empty
+  `## Unreleased` above it. The section of the version becomes the text of the GitHub
+  release (see `scripts/RELEASE.md`).
+- Each pull request adds its own bullets under `## Unreleased`.
 
 ## [Unreleased]
 
@@ -45,3 +47,28 @@ Rules for this file (release scripts read it, so keep the structure exact):
     the context size and the GPU layers. (#15)
   - llama.cpp: install a release, set the default, remove. Settings: folders, theme,
     defaults. (#16)
+
+### Changed
+
+- The CLI and the TUI start faster: a command loads only the features that it uses. (#20)
+- The Dashboard shows four cards (generation and prompt tokens per second, GPU watts, GPU
+  temperature), a line chart of the CPU and GPU load, and the server log over the full width
+  at the bottom. (#27)
+- A long path in a details panel is shown on one line with its middle cut out; the tooltip
+  shows the full path. (#24)
+- The progress lines of `llama install` with two archives (CUDA on Windows) are no longer
+  mixed. (#23)
+
+### Fixed
+
+- The TUI could stop at start on a machine with an NVIDIA GPU. (#19)
+- The TUI could stop when the llama.cpp tab was opened. (#24)
+- Ctrl+X did not cancel a download while the cursor was in a text field. (#21)
+- The footer did not fit in a terminal 80 columns wide. (#21)
+- A command that deletes something asked its question when the input was not a terminal on
+  Windows. It now stops with an error that names `--yes` and `--dry-run`. (#23)
+- The allowed values of two `llama-server` flags in profiles did not match
+  `llama-server --help`. (#23)
+- The VRAM used was about 0.3 GiB higher than the value of `nvidia-smi`. (#23)
+- `yyama tui --ascii` drew the scroll bars, the arrows of the choice lists, the check box and
+  the header with characters that are not ASCII. (#28)

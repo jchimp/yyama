@@ -23,7 +23,7 @@ starts when the wave before it is merged.
 | 13 | 3 | Files screen | 4, 9 | merged | List, details, rename, remove |
 | 14 | 3 | Profiles screen | 5, 8, 9 | merged | List, form with one field per common flag, suggestions for context size and GPU layers, default, start |
 | 15 | 3 | llama.cpp and Settings screens | 3, 9 | merged | Installs: install, default, remove. Settings: folders, theme |
-| 16 | 4 | Integration and release 0.1.0 | all | in progress | Manual test with a real `llama-server` on Windows; fixes; final `README.md`; version 0.1.0. Also: the flag catalog checked against a real `llama-server --help`; the progress lines of `llama install` when there are two archives; the confirmation question when the input is the null device on Windows (`core/console.py`) |
+| 16 | 4 | Integration and release 0.1.0 | all | merged | Manual test with a real `llama-server` on Windows; fixes; final `README.md`; version 0.1.0. Also: the flag catalog checked against a real `llama-server --help`; the progress lines of `llama install` when there are two archives; the confirmation question when the input is the null device on Windows (`core/console.py`) |
 
 Row 11 is built on top of row 10, because the Dashboard reads its token rates from the
 sampler of row 10. Merge row 10 first. Row 11 also connects the real server functions to the
@@ -50,12 +50,12 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Check | The flag catalog against `llama-server --help`: two limits corrected | merged (#23) |
 | Check | VRAM used was 0.3 GiB above `nvidia-smi`: the old NVML call counts reserved memory | merged (#23) |
 | Polish | Narrow details panels and cut names on four tabs; a possible stop on the llama.cpp tab | merged (#24) |
-| Speed | The test suite: 226 s to 161 s, and two flaky tests fixed | in review (#25) |
-| Change | New Dashboard layout: cards (token rates, GPU watts, GPU temperature), a CPU and GPU load line chart, the log over the full width at the bottom | in review |
-| Polish | Scroll bars and drop-down arrows are not ASCII in `--ascii` mode (drawn by Textual) | todo |
-| Test | Manual checks of every screen in Windows Terminal, by the author | in progress |
-| Test | One run of the whole flow on a Linux server, by the author | todo |
-| Release | Final `README.md`, version 0.1.0, changelog section | todo |
+| Speed | The test suite: 226 s to 161 s, and two flaky tests fixed | merged (#25) |
+| Change | New Dashboard layout: cards (token rates, GPU watts, GPU temperature), a CPU and GPU load line chart, the log over the full width at the bottom | merged (#27) |
+| Polish | Scroll bars and drop-down arrows are not ASCII in `--ascii` mode (drawn by Textual) | merged (#28) |
+| Test | Manual checks of every screen in Windows Terminal, by the author | done |
+| Test | One run of the whole flow on a Linux server, by the author | todo, after 0.1.0 |
+| Release | Final `README.md`, version 0.1.0, changelog section, release script settings and docs | merged (#29) |
 
 Open decisions for the author:
 
@@ -73,10 +73,10 @@ names now (new names `--spec-draft-ngl` and `--spec-draft-model`).
 
 ## Records during the first build
 
-Until version 0.1.0, the PRs of a wave do not change `ROADMAP.md` or `CHANGELOG.md`, because
+Until version 0.1.0, the PRs of a wave did not change `ROADMAP.md` or `CHANGELOG.md`, because
 PRs that are open at the same time would conflict on the same lines. One records PR after each
-wave sets the status of its rows. After 0.1.0 the normal rule applies: each PR updates both
-files.
+wave set the status of its rows. From 0.1.0 on, each PR updates both files. Releases are cut
+with `scripts/release.ps1` (see `scripts/RELEASE.md`).
 
 ## Deferred
 
