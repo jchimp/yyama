@@ -1,30 +1,58 @@
 # yyama
 
-Manage [llama.cpp](https://github.com/ggml-org/llama.cpp) from a CLI and a TUI: download
-llama.cpp, pull models from Hugging Face, keep settings in profiles, start and stop
-`llama-server`, and watch token rates and hardware use in live charts.
+Run local models with [llama.cpp](https://github.com/ggml-org/llama.cpp) from a CLI and a TUI.
+yyama downloads llama.cpp, pulls GGUF models from Hugging Face, keeps the `llama-server`
+settings of each model in a profile, starts and stops servers, and shows token rates and
+hardware use in live charts.
 
-**Status: in development. There is no usable release.** This file describes version 0.1.0 as
-it is planned. `ROADMAP.md` shows which parts exist. The requirements are in `docs/PRD.md`.
+![The yyama Dashboard: a running server, token rate and GPU cards, charts of tokens per second
+and of CPU and GPU load, and the server log](assets/screenshot-01.png)
 
-`yyama` is the Python and [Textual](https://textual.textualize.io/) successor of `llamallama`.
+## Features
+
+- **llama.cpp installs.** Download prebuilt llama.cpp releases from GitHub. The backend (CUDA,
+  Vulkan, CPU, Metal) is detected. Keep more than one install and choose the default.
+- **Models.** Search Hugging Face, see the quantizations of a repository, and pull one. A
+  pull continues after a stop, checks the SHA-256 of each file, and also gets the projector
+  file of a vision model.
+- **Profiles.** A model plus its `llama-server` settings, saved under a short name. A setting
+  that you leave empty is not passed, so `llama-server` uses its own default.
+- **Servers.** `run` starts `llama-server` in the background and returns when the model is
+  loaded. The server keeps running after the terminal or the TUI closes. Servers that yyama
+  did not start are shown too.
+- **Statistics.** Generation and prompt tokens per second, CPU, RAM, and for NVIDIA GPUs the
+  load, VRAM, power and temperature.
+- **TUI.** Six tabs: Dashboard, Hugging Face, Files, Profiles, llama.cpp, Settings. Every
+  action has a key and a button. `yyama tui --ascii` draws with ASCII characters only.
+
+## Status
+
+Version 0.1.0 is the first release.
+
+- Windows 11: tested by hand, with an NVIDIA GPU.
+- Linux: not yet tested by hand. The test suite runs on Windows only; there is no CI.
+- macOS: not tested.
 
 ## Requirements
 
-- Python 3.12 or later, and [uv](https://docs.astral.sh/uv/).
-- Windows 10 or later, or Linux. macOS is not tested.
-- For GPU statistics: an NVIDIA GPU with its driver.
+- [uv](https://docs.astral.sh/uv/) and Git. uv installs Python 3.12 or later when none is found.
+- Windows 10 or later, or Linux.
+- For GPU statistics: an NVIDIA GPU with its driver. Without one, the GPU values show `n/a`.
 
 ## Install
 
 ```bash
-uv tool install yyama
+uv tool install git+https://github.com/jchimp/yyama
 ```
 
-From a clone of this repository:
+To install one release, add its tag: `git+https://github.com/jchimp/yyama@v0.1.0`. The wheel
+of each release is also on the [releases page](https://github.com/jchimp/yyama/releases).
+
+Update and remove:
 
 ```bash
-uv tool install .
+uv tool upgrade yyama
+uv tool uninstall yyama
 ```
 
 ## Quickstart with the CLI
@@ -130,9 +158,15 @@ and `yyama config set models_dir`. You can copy `.gguf` files into the models fo
 ## Development
 
 ```bash
+git clone https://github.com/jchimp/yyama
+cd yyama
 uv sync
 uv run yyama --help
 uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest
 ```
 
-Project decisions and code rules are in `CLAUDE.md`. The build plan is in `ROADMAP.md`.
+How to build and release: `scripts/BUILD.md` and `scripts/RELEASE.md`.
+
+## License
+
+MIT. See `LICENSE`.

@@ -33,11 +33,11 @@ slows every command. In workstation PowerShell, after the folder exists:
 ## Records to keep current
 
 - `ROADMAP.md`: one row per PR, with its status, and the deferred items.
-- `CHANGELOG.md`: what changed for the user, under `## [Unreleased]`. Follow the rules at its
+- `CHANGELOG.md`: what changed for the user, under `## Unreleased`. Follow the rules at its
   top exactly.
-- Until version 0.1.0, a PR that is part of a wave does not change these two files (see
-  "Records during the first build" in `ROADMAP.md`). After 0.1.0, update both in the same PR
-  as the work.
+- Update both in the same PR as the work.
+- Releases: `scripts/release.ps1`, as `scripts/RELEASE.md` describes. Do not edit
+  `release.ps1`; it is a copy of a template. Its settings are in `release.settings.psd1`.
 
 ## Decisions
 
