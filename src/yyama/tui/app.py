@@ -10,6 +10,7 @@ from typing import Any, ClassVar
 
 from textual.app import App, SystemCommand
 from textual.binding import Binding, BindingType
+from textual.content import Content
 from textual.screen import ModalScreen, Screen
 
 from yyama import __version__
@@ -25,6 +26,7 @@ from yyama.tui.screens.help import HelpScreen, screen_keys
 from yyama.tui.services import Services, build_services
 from yyama.tui.tabs import TAB_IDS, TABS, TabId, as_tab_id, next_tab
 from yyama.tui.transfers import TRANSFER_KINDS, TransferManager
+from yyama.tui.widgets.glyphs import use_ascii_scrollbars
 from yyama.tui.widgets.notice import show_error
 from yyama.tui.workers import run_blocking
 
@@ -145,6 +147,18 @@ class YyamaApp(App[None]):
         self.transfers.changed.subscribe(self, self._on_transfers_changed)
         if self._startup_error is not None:
             show_error(self, self._startup_error)
+
+    def format_title(self, title: str, sub_title: str) -> Content:
+        """Join the title and the tab name for the header, with `-` in the ASCII mode.
+
+        Args:
+            title: The title.
+            sub_title: The sub title.
+        """
+        if not self.context.ascii or not sub_title:
+            return super().format_title(title, sub_title)
+        # Textual joins them with an em dash, which is not ASCII.
+        return Content.assemble(Content(title), (" - ", "dim"), Content(sub_title).stylize("dim"))
 
     def on_unmount(self) -> None:
         """Stop the transfers also when the app ends without `action_quit` (an error, a test)."""
@@ -309,6 +323,8 @@ def run_app(*, ascii_mode: bool = False) -> None:
         YyamaError: `config.toml` is not valid, so the folders are not known.
     """
     services = build_services(load_paths())
+    if ascii_mode:
+        use_ascii_scrollbars()
     theme, error = read_start_theme(services)
     app = YyamaApp(services, ascii_mode=ascii_mode, theme=theme, startup_error=error)
     try:

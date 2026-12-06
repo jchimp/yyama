@@ -98,6 +98,9 @@ Declare every action as a `Binding` with a description in `BINDINGS` of the scre
 - A dialog (`ModalScreen`) of your tab is not a `YyamaScreen`: set the class in its own
   `on_mount` with `self.set_class(is_ascii(self), ASCII)`, and write
   `MyDialog.-ascii > Vertical { border: ascii $primary; }` in its `DEFAULT_CSS`.
+- Use `GlyphSelect` and `GlyphCheckbox` (`widgets/controls.py`), not Textual's `Select` and
+  `Checkbox`: Textual draws their arrows and sides with characters that are not ASCII.
+  `tests/tui/test_ascii.py` draws every tab in the ASCII mode and finds such characters.
 
 ## Services and workers
 
@@ -190,6 +193,7 @@ Use these. Do not copy them.
 | `ConfirmDialog`, `TextInputDialog` | Modal questions. |
 | `show_error`, `show_info`, `show_warning` | Messages. |
 | `glyphs_for(node)` | Symbols and chart characters, Unicode or ASCII. |
+| `GlyphSelect`, `GlyphCheckbox` | `Select` and `Checkbox` that draw ASCII in the ASCII mode. |
 
 ## Tests
 

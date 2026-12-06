@@ -22,6 +22,7 @@ from yyama.core.schemas import THEMES
 from yyama.tui.screens.base import YyamaScreen
 from yyama.tui.services.settings import Setting, SettingChange, SettingKey, SettingsSnapshot
 from yyama.tui.widgets.action_bar import ActionBar
+from yyama.tui.widgets.controls import GlyphSelect
 from yyama.tui.widgets.glyphs import glyphs_for
 from yyama.tui.widgets.notice import show_error, show_info, show_warning
 from yyama.tui.widgets.path_text import PathText
@@ -92,7 +93,7 @@ _FOLDER_NOTE = (
 _RECORD_KIND = {"installs_dir": "install", "models_dir": "model"}
 
 
-class ChoiceSelect(Select[str]):
+class ChoiceSelect(GlyphSelect[str]):
     """A choice field of the Settings screen."""
 
 

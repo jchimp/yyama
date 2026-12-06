@@ -36,6 +36,7 @@ from yyama.tui.transfers import (
     describe_transfer,
 )
 from yyama.tui.widgets.action_bar import ActionBar
+from yyama.tui.widgets.controls import GlyphCheckbox, GlyphSelect
 from yyama.tui.widgets.dialogs import ConfirmDialog
 from yyama.tui.widgets.glyphs import Glyphs, glyphs_for
 from yyama.tui.widgets.notice import show_error, show_info, show_warning
@@ -71,7 +72,7 @@ class InstallsTable(DataTable[str]):
     """The table of installs. A row key is the install id."""
 
 
-class BackendSelect(Select[Backend]):
+class BackendSelect(GlyphSelect[Backend]):
     """The backend choice of the install form."""
 
 
@@ -172,7 +173,7 @@ class InstallDialog(ModalScreen[InstallRequest | None]):
                     compact=True,
                     disabled=True,
                 )
-            yield Checkbox(
+            yield GlyphCheckbox(
                 "Force: download again when this install exists", id="force", compact=True
             )
             yield Static("", id="install-status", markup=False)
