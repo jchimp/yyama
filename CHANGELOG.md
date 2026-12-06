@@ -18,7 +18,9 @@ Rules for this file (release scripts read it, so keep the structure exact):
   release (see `scripts/RELEASE.md`).
 - Each pull request adds its own bullets under `## Unreleased`.
 
-## [Unreleased]
+## Unreleased
+
+## 0.1.0 (2026-12-05)
 
 ### Added
 
