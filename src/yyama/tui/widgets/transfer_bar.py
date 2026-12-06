@@ -1,26 +1,21 @@
 """The bar under every screen that shows the pulls and installs that run (PRD 5.3).
 
-It is part of the frame that `YyamaScreen` builds; a screen does not add it.
+It is part of the frame that `YyamaScreen` builds; a screen does not add it. It shows only a
+spinner and a short message per transfer. The full progress is on the Hugging Face and
+llama.cpp tabs, and `Ctrl+X` in the footer cancels.
 """
 
-from textual import on
 from textual.app import ComposeResult
-from textual.containers import HorizontalGroup
-from textual.content import Content
+from textual.timer import Timer
 from textual.widget import Widget
-from textual.widgets import Button, Static
+from textual.widgets import Static
 
 from yyama.tui.context import find_context
-from yyama.tui.transfers import (
-    TRANSFER_KINDS,
-    ActiveTransfer,
-    TransferKind,
-    TransferManager,
-    describe_transfer,
-)
+from yyama.tui.transfers import TRANSFER_KINDS, ActiveTransfer, TransferKind, TransferManager
 from yyama.tui.widgets.glyphs import Glyphs, glyphs_for
 
-BAR_WIDTH = 20
+SPIN_SECONDS = 0.1
+"""Time between two frames of the spinner."""
 
 
 def progress_bar_text(fraction: float | None, width: int, glyphs: Glyphs) -> str:
@@ -37,28 +32,29 @@ def progress_bar_text(fraction: float | None, width: int, glyphs: Glyphs) -> str
     return glyphs.bar_done * done + glyphs.bar_left * (width - done)
 
 
-class _TransferRow(HorizontalGroup):
-    """One transfer: its text, a bar, and a Cancel button."""
+def transfer_message(active: ActiveTransfer) -> str:
+    """Return the short message of a transfer, for example `Downloading smol...`.
+
+    Args:
+        active: The transfer.
+    """
+    verb = "Cancelling" if active.cancelling else "Downloading"
+    return f"{verb} {active.label}..."
+
+
+class _TransferRow(Static):
+    """One transfer: a spinner and a short message."""
 
     def __init__(self, kind: TransferKind) -> None:
-        super().__init__(id=f"transfer-{kind}", classes="transfer-row")
+        super().__init__("", id=f"transfer-{kind}", classes="transfer-row", markup=False)
         self.kind: TransferKind = kind
+        self._active: ActiveTransfer | None = None
 
-    def compose(self) -> ComposeResult:
-        yield Static("", classes="transfer-bar--bar", markup=False)
-        yield Static("", classes="transfer-bar--text", markup=False)
-        yield Button(Content("Cancel"), compact=True, classes="transfer-bar--cancel")
-
-    def show(self, active: ActiveTransfer | None) -> None:
+    def show(self, active: ActiveTransfer | None, frame: str) -> None:
+        self._active = active
         self.display = active is not None
-        if active is None:
-            return
-        fraction = None if active.progress is None else active.progress.fraction
-        self.query_one(".transfer-bar--bar", Static).update(
-            progress_bar_text(fraction, BAR_WIDTH, glyphs_for(self))
-        )
-        self.query_one(".transfer-bar--text", Static).update(describe_transfer(active))
-        self.query_one(Button).disabled = active.cancelling
+        if active is not None:
+            self.update(f"{frame} {transfer_message(active)}")
 
 
 class TransferBar(Widget):
@@ -75,21 +71,8 @@ class TransferBar(Widget):
     }
     TransferBar .transfer-row {
         height: 1;
-    }
-    TransferBar .transfer-bar--bar {
-        width: auto;
-        margin-right: 1;
-        color: $accent;
-    }
-    TransferBar .transfer-bar--text {
-        width: 1fr;
         text-wrap: nowrap;
         text-overflow: ellipsis;
-    }
-    TransferBar .transfer-bar--cancel {
-        width: auto;
-        min-width: 0;
-        margin-left: 1;
     }
     """
 
@@ -101,6 +84,8 @@ class TransferBar(Widget):
         """
         super().__init__(classes="-idle")
         self._manager = manager
+        self._frame = 0
+        self._spin_timer: Timer | None = None
 
     def compose(self) -> ComposeResult:
         """Make one hidden row per kind of transfer."""
@@ -118,26 +103,31 @@ class TransferBar(Widget):
         manager = self._transfers()
         if manager is not None:
             manager.changed.subscribe(self, self._on_changed)
+        # Paused while idle, so an app with no transfer does not redraw ten times a second.
+        self._spin_timer = self.set_interval(SPIN_SECONDS, self._spin, pause=True)
         self.refresh_state()
 
     def _on_changed(self, data: None) -> None:
         del data
         self.refresh_state()
 
+    def _spin(self) -> None:
+        self._frame += 1
+        self.refresh_state()
+
     def refresh_state(self) -> None:
         """Draw the transfers as they are now."""
         manager = self._transfers()
+        glyphs: Glyphs = glyphs_for(self)
+        frame = glyphs.spinner[self._frame % len(glyphs.spinner)]
         any_active = False
         for row in self.query(_TransferRow):
             active = None if manager is None else manager.active(row.kind)
-            row.show(active)
+            row.show(active, frame)
             any_active = any_active or active is not None
         self.set_class(not any_active, "-idle")
-
-    @on(Button.Pressed, ".transfer-bar--cancel")
-    def _cancel(self, event: Button.Pressed) -> None:
-        event.stop()
-        manager = self._transfers()
-        row = event.button.parent
-        if manager is not None and isinstance(row, _TransferRow):
-            manager.cancel(row.kind)
+        if self._spin_timer is not None:
+            if any_active:
+                self._spin_timer.resume()
+            else:
+                self._spin_timer.pause()

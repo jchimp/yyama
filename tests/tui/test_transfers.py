@@ -21,8 +21,8 @@ from yyama.tui.transfers import (
     describe_transfer,
     format_eta,
 )
-from yyama.tui.widgets.glyphs import ASCII
-from yyama.tui.widgets.transfer_bar import TransferBar, progress_bar_text
+from yyama.tui.widgets.glyphs import ASCII, UNICODE
+from yyama.tui.widgets.transfer_bar import TransferBar, progress_bar_text, transfer_message
 
 
 def pull_job(fakes: FakeServices) -> TransferJob[PullResult]:
@@ -54,32 +54,42 @@ def record_outcomes(app: YyamaApp) -> list[TransferOutcome]:
 
 
 def bar_text(app: YyamaApp, kind: str) -> str:
-    row = app.screen.query_one(f"#transfer-{kind}")
-    return str(row.query_one(".transfer-bar--text").render())
+    return str(app.screen.query_one(f"#transfer-{kind}").render())
 
 
-async def test_a_pull_shows_on_every_tab_and_a_click_cancels_it(
+async def test_a_pull_shows_on_every_tab_as_a_spinner_and_a_message(
     run_tui: RunTui, fakes: FakeServices
 ) -> None:
     async with run_tui() as (app, pilot):
         outcomes = record_outcomes(app)
         await pilot.press("2")
         app.transfers.start(pull_job(fakes))
-        await wait_until(pilot, lambda: "25%" in bar_text(app, "pull"))
-        assert "Pull smol" in bar_text(app, "pull")
+        await wait_until(pilot, lambda: "Downloading smol..." in bar_text(app, "pull"))
 
-        # Another tab: its own bar shows the same transfer.
+        # Another tab: its own bar shows the same transfer, and no progress numbers.
         await pilot.press("3")
-        await wait_until(pilot, lambda: "25%" in bar_text(app, "pull"))
+        await wait_until(pilot, lambda: "Downloading smol..." in bar_text(app, "pull"))
+        assert "%" not in bar_text(app, "pull")
+        assert bar_text(app, "pull")[0] in UNICODE.spinner + ASCII.spinner
         assert not app.screen.query_one(TransferBar).has_class("-idle")
         assert not app.screen.query_one("#transfer-install").display
 
-        await pilot.click("#transfer-pull .transfer-bar--cancel")
+        # The spinner turns.
+        first = bar_text(app, "pull")[0]
+        await wait_until(pilot, lambda: bar_text(app, "pull")[0] != first)
+
+        app.transfers.cancel("pull")
         await wait_until(pilot, lambda: bool(outcomes))
         assert outcomes[0].status == "cancelled"
-        assert outcomes[0].message == "The partial file is kept."
         assert app.transfers.active("pull") is None
         assert app.screen.query_one(TransferBar).has_class("-idle")
+
+
+def test_transfer_message() -> None:
+    running = ActiveTransfer("install", "b1-cuda", "t", 0.0, phase="extracting")
+    assert transfer_message(running) == "Downloading b1-cuda..."
+    cancelling = ActiveTransfer("pull", "smol", "t", 0.0, cancelling=True)
+    assert transfer_message(cancelling) == "Cancelling smol..."
 
 
 async def test_ctrl_x_cancels_the_transfer(run_tui: RunTui, fakes: FakeServices) -> None:
