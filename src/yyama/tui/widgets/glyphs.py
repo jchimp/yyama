@@ -26,6 +26,7 @@ class Glyphs:
         bar_left: The part of a progress bar that is not done.
         spark: The levels of a sparkline, lowest first.
         series: One line marker per chart series, used in the ASCII chart and the legend.
+        spinner: The frames of a busy spinner, in order.
     """
 
     running: str
@@ -37,6 +38,7 @@ class Glyphs:
     bar_left: str
     spark: str
     series: tuple[str, ...]
+    spinner: str
 
 
 UNICODE = Glyphs(
@@ -49,6 +51,7 @@ UNICODE = Glyphs(
     bar_left="░",
     spark="▁▂▃▄▅▆▇█",
     series=("●", "■", "▲", "◆"),
+    spinner="⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏",
 )
 
 ASCII = Glyphs(
@@ -61,6 +64,7 @@ ASCII = Glyphs(
     bar_left="-",
     spark="_.-=+*#@",
     series=("*", "+", "o", "x"),
+    spinner="|/-\\",
 )
 
 # Box drawing (U+2500 to U+257F) as the ASCII mode draws it. Plotext draws its frame and ticks

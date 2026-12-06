@@ -20,6 +20,12 @@ Rules for this file (release scripts read it, so keep the structure exact):
 
 ## Unreleased
 
+### Changed
+
+- The bar above the footer shows a spinner and a short message (`Downloading smol...`) while
+  a download runs, not the full progress and a Cancel button. The Hugging Face and llama.cpp
+  tabs still show the full progress. `Ctrl+X` cancels. (#30)
+
 ## 0.1.0 (2026-12-05)
 
 ### Added
