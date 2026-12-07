@@ -54,6 +54,12 @@ Rules for this file (release scripts read it, so keep the structure exact):
   in a list starts a new search, so a typed `q` no longer quits. Press Esc to use the tab keys
   (`1` to `6`) there. (#31)
 
+### Fixed
+
+- The details of a file on the Files tab had two or three empty lines under the path and
+  under the source. Each field now takes one line. The details of a profile file that
+  cannot be read have no empty lines. (#36)
+
 ## 0.1.0 (2026-12-05)
 
 ### Added

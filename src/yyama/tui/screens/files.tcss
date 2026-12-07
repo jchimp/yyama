@@ -43,8 +43,26 @@ FilesScreen #details {
     padding: 0 1;
 }
 
-/* Two fields to a row; a field in FULL_ROW_LABELS spans the row. */
-FilesScreen #details-grid {
+FilesScreen #details-fields {
+    height: auto;
+}
+
+/* A field in FULL_ROW_LABELS: its label, then its value over the rest of the width. */
+FilesScreen .field-row {
+    height: auto;
+}
+
+FilesScreen .field-row > .field-label {
+    width: 9;
+    margin-right: 1;
+}
+
+FilesScreen .field-row > .field-value {
+    width: 1fr;
+}
+
+/* The other fields, two to a row. */
+FilesScreen .field-pairs {
     grid-size: 4;
     grid-columns: 9 1fr 9 1fr;
     grid-gutter: 0 1;
@@ -59,10 +77,6 @@ FilesScreen .field-label {
 FilesScreen .field-value {
     width: 100%;
     height: auto;
-}
-
-FilesScreen .field-value.-full-row {
-    column-span: 3;
 }
 
 FilesScreen #details-empty {

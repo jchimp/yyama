@@ -8,7 +8,7 @@ from rich.text import Text
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Grid, Vertical, VerticalScroll
+from textual.containers import Grid, HorizontalGroup, Vertical, VerticalScroll
 from textual.widgets import DataTable, Static
 
 from yyama.core.errors import YyamaError
@@ -166,8 +166,7 @@ FIELD_LABELS = (
 useful fields are first, because the panel shows only the first rows without a scroll."""
 
 FULL_ROW_LABELS = frozenset({"Path", "Status", "Source", "Used by", "Projector"})
-"""The fields with a long value: each takes a full row. The others go two to a row, so their
-count must stay even: an odd one out would push the next full row out of line."""
+"""The fields with a long value: each takes a full row. The others go two to a row."""
 
 
 PATH_LABELS = frozenset({"Path"})
@@ -291,17 +290,8 @@ class FilesScreen(YyamaScreen):
             with VerticalScroll(id="details") as details:
                 details.border_title = "Details"
                 yield Static("", id="details-empty", markup=False)
-                with Grid(id="details-grid"):
-                    for label in FIELD_LABELS:
-                        yield Static(label, id=f"label-{field_id(label)}", classes="field-label")
-                        full = label in FULL_ROW_LABELS
-                        classes = "field-value -full-row" if full else "field-value"
-                        if label in PATH_LABELS:
-                            yield PathText(id=f"value-{field_id(label)}", classes=classes)
-                        else:
-                            yield Static(
-                                "", id=f"value-{field_id(label)}", classes=classes, markup=False
-                            )
+                with Vertical(id="details-fields"):
+                    yield from self._field_rows()
         yield ActionBar("r", "d", "p", "u", id="actions")
 
     def on_mount(self) -> None:
@@ -489,11 +479,42 @@ class FilesScreen(YyamaScreen):
         self._show_details()
         self.refresh_bindings()
 
+    def _field_rows(self) -> ComposeResult:
+        """Make one row per full-row field, and one grid per run of short fields.
+
+        Not one grid with a column span for the full rows: Textual gives a spanned cell the
+        height that its text needs in one column, which left blank lines under each long value.
+        """
+        pairs: list[str] = []
+
+        def cells(label: str) -> ComposeResult:
+            yield Static(label, id=f"label-{field_id(label)}", classes="field-label")
+            if label in PATH_LABELS:
+                yield PathText(id=f"value-{field_id(label)}", classes="field-value")
+            else:
+                yield Static("", id=f"value-{field_id(label)}", classes="field-value", markup=False)
+
+        def grid() -> ComposeResult:
+            if pairs:
+                with Grid(classes="field-pairs"):
+                    for label in pairs:
+                        yield from cells(label)
+                pairs.clear()
+
+        for label in FIELD_LABELS:
+            if label not in FULL_ROW_LABELS:
+                pairs.append(label)
+                continue
+            yield from grid()
+            with HorizontalGroup(classes="field-row"):
+                yield from cells(label)
+        yield from grid()
+
     def _show_details(self) -> None:
         entry = self.current_entry()
         panel = self.query_one("#details", VerticalScroll)
         placeholder = self.query_one("#details-empty", Static)
-        grid = self.query_one("#details-grid", Grid)
+        grid = self.query_one("#details-fields", Vertical)
         # With no file, the panel would only hold a sentence and take room that the empty state
         # of the list needs.
         panel.display = entry is not None
