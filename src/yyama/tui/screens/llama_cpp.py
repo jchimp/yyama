@@ -11,7 +11,7 @@ from typing import ClassVar
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Container, HorizontalGroup, Vertical
+from textual.containers import HorizontalGroup, Vertical
 from textual.content import Content
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, DataTable, Input, Select, Static
@@ -410,7 +410,7 @@ class LlamaCppScreen(YyamaScreen):
     def compose_body(self) -> ComposeResult:
         """Make the title, the table with its empty state, the details, and the action bar."""
         yield Static("llama.cpp", id="summary", classes="screen-title", markup=False)
-        with Container(id="panels"):
+        with Vertical(id="panels"):
             with Vertical(id="installs-panel", classes="panel"):
                 yield InstallsTable(id="installs", cursor_type="row", zebra_stripes=True)
                 with Vertical(id="empty"):
@@ -421,16 +421,15 @@ class LlamaCppScreen(YyamaScreen):
                         action="screen.install",
                         variant="primary",
                     )
-            with Vertical(id="side"):
-                with Vertical(id="details-panel", classes="panel"):
-                    yield Static("", id="details-title", markup=False)
-                    with HorizontalGroup(id="folder-row"):
-                        yield Static("Folder:", id="folder-label", markup=False)
-                        yield PathText(id="folder")
-                    yield Static("", id="details", markup=False)
-                with Vertical(id="progress-panel", classes="panel"):
-                    yield Static("", id="progress-head", markup=False)
-                    yield Static("", id="progress-bar", markup=False)
+            with Vertical(id="details-panel", classes="panel"):
+                yield Static("", id="details-title", markup=False)
+                with HorizontalGroup(id="folder-row"):
+                    yield Static("Folder:", id="folder-label", markup=False)
+                    yield PathText(id="folder")
+                yield Static("", id="details", markup=False)
+            with Vertical(id="progress-panel", classes="panel"):
+                yield Static("", id="progress-head", markup=False)
+                yield Static("", id="progress-bar", markup=False)
         yield ActionBar("i", "f", "d", "x", "u")
 
     def on_mount(self) -> None:

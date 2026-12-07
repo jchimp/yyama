@@ -10,7 +10,7 @@ from typing import ClassVar, cast
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Vertical, VerticalScroll
 from textual.widgets import DataTable, Static
 
 from yyama.core.errors import YyamaError
@@ -25,7 +25,6 @@ from yyama.tui.screens.profiles_model import (
     ListItem,
     list_items,
     name_error,
-    settings_text,
 )
 from yyama.tui.services.profiles import DeletePlan, FormChoices, ProfileList, RenameResult
 from yyama.tui.widgets.action_bar import ActionBar
@@ -108,13 +107,12 @@ class ProfilesScreen(YyamaScreen):
     def compose_body(self) -> ComposeResult:
         """Make the list, the details panel and the action bar."""
         yield Static("Profiles", classes="screen-title", markup=False)
-        with Horizontal(id="panels"):
+        with Vertical(id="panels"):
             list_panel = Vertical(id="list-panel")
             list_panel.border_title = "Profiles"
             with list_panel:
                 yield DataTable[str](id="profiles", cursor_type="row", zebra_stripes=True)
                 yield Static("", id="empty", markup=False)
-                yield Static("", id="summary", markup=False)
             details_panel = VerticalScroll(id="details-panel")
             details_panel.border_title = "Selected profile"
             with details_panel:
@@ -234,23 +232,11 @@ class ProfilesScreen(YyamaScreen):
     def _show_selection(self) -> None:
         item = self._selected()
         details = self.query_one("#details", Static)
-        summary = self.query_one("#summary", Static)
         if item is None:
             details.update("No profile is selected.")
-            summary.update("")
         else:
             details.update(self._details_text(item))
-            summary.update(self._summary_text(item))
         self.refresh_bindings()
-
-    def _summary_text(self, item: ListItem) -> str:
-        """Return a line for the narrow layout, which has no details panel."""
-        if item.broken is not None:
-            return f"{item.name}: {item.broken.error}"
-        assert item.row is not None
-        profile = item.row.profile
-        host = f"{profile.host}:{profile.port if profile.port is not None else 'auto'}"
-        return f"{profile.name}: {host}, {settings_text(profile)}"
 
     def _details_text(self, item: ListItem) -> str:
         if item.broken is not None:

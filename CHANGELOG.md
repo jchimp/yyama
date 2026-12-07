@@ -25,6 +25,12 @@ Rules for this file (release scripts read it, so keep the structure exact):
 - The bar above the footer shows a spinner and a short message (`Downloading smol...`) while
   a download runs, not the full progress and a Cancel button. The Hugging Face and llama.cpp
   tabs still show the full progress. `Ctrl+X` cancels. (#30)
+- The llama.cpp, Profiles and Files tabs show the details of the selected row in a frame
+  below the list, at every width. The list uses the full width, so long file names fit. The
+  Files details show two fields to a row. (#31)
+- The Hugging Face tab puts the cursor in the search field when it opens, and a letter typed
+  in a list starts a new search, so a typed `q` no longer quits. Press Esc to use the tab keys
+  (`1` to `6`) there. (#31)
 
 ## 0.1.0 (2026-12-05)
 

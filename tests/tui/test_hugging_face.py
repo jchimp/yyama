@@ -344,6 +344,46 @@ async def test_slash_focuses_the_search_field(run_tui: RunTui, fakes: FakeServic
         assert app.screen.query_one("#search", Input).has_focus
 
 
+async def test_the_search_field_has_the_focus_when_the_tab_opens(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    async with run_tui() as (app, pilot):
+        await open_tab(app, pilot)
+        assert app.screen.query_one("#search", Input).has_focus
+        # `q` goes into the field; it does not quit.
+        await pilot.press("q", "w")
+        assert app.screen.query_one("#search", Input).value == "qw"
+        assert app.is_running
+
+
+async def test_a_letter_typed_in_the_results_starts_a_new_search(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    set_repo(fakes)
+    async with run_tui() as (app, pilot):
+        await open_tab(app, pilot)
+        await search(app, pilot)
+        await wait_until(pilot, lambda: table(app, "results").row_count == 2)
+        assert table(app, "results").has_focus
+        await pilot.press("w", "e")
+        box = app.screen.query_one("#search", Input)
+        assert box.has_focus
+        assert box.value == "we"
+
+
+async def test_a_bound_letter_in_the_results_keeps_its_binding(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    set_repo(fakes)
+    async with run_tui() as (app, pilot):
+        await open_tab(app, pilot)
+        await search(app, pilot)
+        await wait_until(pilot, lambda: table(app, "results").row_count == 2)
+        await pilot.press("o")
+        await wait_until(pilot, lambda: table(app, "files").row_count == 4)
+        assert not app.screen.query_one("#search", Input).has_focus
+
+
 async def test_ascii_mode_uses_no_unicode_glyph(run_tui: RunTui, fakes: FakeServices) -> None:
     set_repo(fakes)
     fakes.hub.local[REPO] = {"SmolLM2-135M-Instruct-Q8_0.gguf": "smol-q8"}
@@ -405,13 +445,12 @@ def test_format_count() -> None:
     assert [format_count(n) for n in (7, 1_500, 2_300_000)] == ["7", "1.5k", "2.3M"]
 
 
-async def test_the_tab_keys_work_until_the_user_goes_to_the_search_field(
+async def test_the_tab_keys_work_again_after_escape_leaves_the_search_field(
     run_tui: RunTui, fakes: FakeServices
 ) -> None:
     async with run_tui() as (app, pilot):
         await open_tab(app, pilot)
-        assert not app.screen.query_one("#search", Input).has_focus
-        await pilot.press("slash")
+        assert app.screen.query_one("#search", Input).has_focus
         await pilot.press("3")
         assert app.screen.query_one("#search", Input).value == "3"
         await pilot.press("escape", "3")

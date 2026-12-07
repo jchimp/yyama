@@ -61,7 +61,8 @@ async def test_brackets_step_through_the_tabs_and_around(run_tui: RunTui) -> Non
     async with run_tui() as (app, pilot):
         await pilot.press("right_square_bracket")
         assert app.current_mode == "hugging-face"
-        await pilot.press("left_square_bracket", "left_square_bracket")
+        # The search field has the focus there and would take the bracket: leave it first.
+        await pilot.press("escape", "left_square_bracket", "left_square_bracket")
         assert app.current_mode == "settings"
 
 
@@ -250,6 +251,9 @@ async def test_the_footer_fits_in_80_columns_on_every_tab(
     async with run_tui(size=(80, 24)) as (app, pilot):
         await pilot.press(spec.key)
         await wait_until(pilot, lambda: type(app.screen) is screen_class(spec.id))
+        if spec.id == "hugging-face":
+            # The search field has the focus, and the app keys are not active while it has.
+            await pilot.press("escape")
         if transfer:
             app.transfers.start(TransferJob("pull", "x", "Pull of 'x'", job, str, ""))
         await wait_until(pilot, lambda: footer_ready(app, expected))

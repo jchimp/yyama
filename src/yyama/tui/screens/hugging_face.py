@@ -14,7 +14,7 @@ from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
-from textual.events import Resize
+from textual.events import DescendantFocus, Key, Resize
 from textual.message import Message
 from textual.widgets import DataTable, Input, Static
 
@@ -214,11 +214,13 @@ class HuggingFaceScreen(YyamaScreen):
     # the tab. `/` goes to the field.
     AUTO_FOCUS = ""
     HELP = (
-        "Search Hugging Face for GGUF models. Type the search and press Enter; the search "
-        "never runs while you type. Press Enter on a repository to see its files, and Enter on "
-        "a file to pull it. One pull runs at a time, and it goes on when you change the tab. "
-        "A file marked 'local' is in your models folder. When a pull has ended, press n to "
-        "make a profile for the model."
+        "Search Hugging Face for GGUF models. The cursor is in the search field when the tab "
+        "opens, and a letter typed in a list starts a new search. Type the search and press "
+        "Enter; the search never runs while you type. Press Esc to leave the field, so that the "
+        "keys of the app (1 to 6, q) work again. Press Enter on a repository to see its "
+        "files, and Enter on a file to pull it. One pull runs at a time, and it goes on when "
+        "you change the tab. A file marked 'local' is in your models folder. When a pull has "
+        "ended, press n to make a profile for the model."
     )
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("slash", "focus_search", "Search"),
@@ -268,6 +270,53 @@ class HuggingFaceScreen(YyamaScreen):
         self._show_results()
         self._show_files()
         self._show_pull()
+
+    def on_screen_resume(self) -> None:
+        """Put the cursor in the search field, so that typing does not run the keys of the app.
+
+        Not while a repository is open: then the user came back to its files.
+        """
+        super().on_screen_resume()
+        if self._repo is None:
+            self.action_focus_search()
+
+    def on_key(self, event: Key) -> None:
+        """Send a letter typed in a list to the search field, as the start of a new search.
+
+        Without it, a search typed while a list has the focus runs the keys it meets, and `q`
+        quits. A key that a binding uses (`q`, `o`, `p`, `n`) keeps its binding.
+
+        Args:
+            event: The key. The screen sees it before the bindings do.
+        """
+        character = event.character
+        if (
+            not isinstance(self.focused, _FitTable)
+            or character is None
+            or len(character) != 1
+            or not character.isalpha()
+            or event.key in self.active_bindings
+        ):
+            return
+        event.stop()
+        event.prevent_default()
+        search = self.query_one("#search", Input)
+        search.value = character
+        search.cursor_position = len(character)
+        # The field selects all of its text when it gets the focus, and the next key typed
+        # would replace the letter. `on_descendant_focus` turns it on again.
+        search.select_on_focus = False
+        search.focus()
+
+    def on_descendant_focus(self, event: DescendantFocus) -> None:
+        """Turn on the select-all of the search field again; see `on_key`.
+
+        Args:
+            event: The focus of a widget of the screen.
+        """
+        # After the focus handler of the field, which is where the selection is made.
+        if isinstance(event.widget, Input) and event.widget.id == "search":
+            event.widget.select_on_focus = True
 
     # Actions and state
 

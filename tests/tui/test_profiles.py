@@ -12,7 +12,7 @@ from tests.tui.fakes import FakeServices
 from yyama.core.errors import YyamaError
 from yyama.core.schemas import FileKind, Install, ModelFile, Profile
 from yyama.profiles.rules import KEEP, BrokenProfile
-from yyama.tui.screens.base import NARROW, WIDE
+from yyama.tui.screens.base import WIDE
 from yyama.tui.screens.dashboard import DashboardScreen, StartProfileTask
 from yyama.tui.screens.profiles import NewProfileTask, ProfilesScreen
 from yyama.tui.screens.profiles_form import ProfileFormScreen
@@ -205,21 +205,24 @@ async def test_the_empty_text_does_not_send_the_user_away_when_a_model_exists(
         assert "Hugging Face" not in static_text(screen, "#empty")
 
 
-async def test_the_narrow_layout_has_a_summary_in_place_of_the_details_panel(
-    run_tui: RunTui, seeded: FakeServices
+@pytest.mark.parametrize("size", [(80, 24), (120, 40)])
+async def test_the_details_are_below_the_list_at_every_width(
+    run_tui: RunTui, seeded: FakeServices, size: tuple[int, int]
 ) -> None:
-    async with run_tui(size=(80, 24)) as (_app, pilot):
+    async with run_tui(size=size) as (_app, pilot):
         screen = await open_tab(pilot)
-        assert screen.has_class(NARROW)
-        assert not screen.query_one("#details-panel").display
-        assert screen.query_one("#summary").display
-        assert "fast: 127.0.0.1:8081" in static_text(screen, "#summary")
+        await wait_until(pilot, lambda: "127.0.0.1:8081" in static_text(screen, "#details"))
+        await wait_until(pilot, lambda: screen.query_one("#details-panel").region.height > 0)
+        listing = screen.query_one("#list-panel").region
+        details = screen.query_one("#details-panel").region
+        assert details.y >= listing.bottom
+        assert details.width == listing.width
         # The action bar fits: every button is on screen.
         width = screen.size.width
         for button in screen.query(KeyButton):
             assert button.region.right <= width
         await pilot.press("down")
-        assert "junk.toml is not valid TOML." in static_text(screen, "#summary")
+        assert "junk.toml is not valid TOML." in static_text(screen, "#details")
 
 
 async def test_a_failed_read_is_shown_not_swallowed(run_tui: RunTui, fakes: FakeServices) -> None:

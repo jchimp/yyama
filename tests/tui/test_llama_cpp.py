@@ -100,6 +100,20 @@ def two_installs(fakes: FakeServices) -> None:
 
 
 @pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+async def test_the_selected_install_is_below_the_list_at_every_width(
+    run_tui: RunTui, fakes: FakeServices, size: tuple[int, int]
+) -> None:
+    two_installs(fakes)
+    async with run_tui(size=size) as (app, pilot):
+        await open_tab(pilot, app, 2)
+        await wait_until(pilot, lambda: app.screen.query_one("#details-panel").region.height > 0)
+        listing = app.screen.query_one("#installs-panel").region
+        details = app.screen.query_one("#details-panel").region
+        assert details.y >= listing.bottom
+        assert details.width == listing.width
+
+
+@pytest.mark.parametrize("size", [(120, 40), (80, 24)])
 async def test_the_installs_are_listed_with_the_default_and_the_servers(
     run_tui: RunTui, fakes: FakeServices, size: tuple[int, int]
 ) -> None:

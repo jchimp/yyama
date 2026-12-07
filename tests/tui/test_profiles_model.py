@@ -27,7 +27,6 @@ from yyama.tui.screens.profiles_model import (
     name_error,
     preview_profile,
     profile_from,
-    settings_text,
 )
 
 
@@ -211,14 +210,6 @@ def test_changes_hold_only_what_differs() -> None:
 def test_the_preview_profile_needs_a_valid_form_but_not_a_name() -> None:
     assert preview_profile(values(**{NAME: ""}), CONTEXT) is not None
     assert preview_profile(values(**{PORT: "x"}), CONTEXT) is None
-
-
-def test_settings_text_counts_flags_and_arguments() -> None:
-    assert settings_text(Profile(name="p", model="m")) == "defaults"
-    profile = Profile(
-        name="p", model="m", ctx_size=8, gpu_layers="all", flags={"temp": 1.0}, extra_args=["a"]
-    )
-    assert settings_text(profile) == "ctx 8, ngl all, 1 flag, +1 arg"
 
 
 def test_the_list_sorts_profiles_and_broken_files_together() -> None:

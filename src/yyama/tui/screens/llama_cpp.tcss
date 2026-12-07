@@ -1,15 +1,11 @@
 /* Styles of the llama.cpp tab.
    Every rule starts with LlamaCppScreen: Textual applies screen CSS to the whole app.
-   LlamaCppScreen.-narrow (under 100 columns) stacks the panels, .-wide puts them side by
-   side. LlamaCppScreen.-ascii (set by YyamaScreen) draws the borders with ASCII characters. */
+   The installs use the full width; the selected install and the progress are below them,
+   at every width. LlamaCppScreen.-ascii (set by YyamaScreen) draws the borders with ASCII
+   characters. */
 
 LlamaCppScreen #panels {
     height: 1fr;
-    layout: vertical;
-}
-
-LlamaCppScreen.-wide #panels {
-    layout: horizontal;
 }
 
 LlamaCppScreen .panel {
@@ -27,11 +23,6 @@ LlamaCppScreen.-ascii .panel {
 LlamaCppScreen #installs-panel {
     height: 1fr;
     min-height: 5;
-    width: 1fr;
-}
-
-LlamaCppScreen.-wide #installs-panel {
-    width: 1fr;
 }
 
 LlamaCppScreen #installs {
@@ -49,16 +40,9 @@ LlamaCppScreen #empty Button {
     margin-top: 1;
 }
 
-LlamaCppScreen #side {
-    height: auto;
-    width: 1fr;
-}
-
-LlamaCppScreen.-wide #side {
-    width: 40%;
-    min-width: 44;
-    max-width: 64;
-    height: 1fr;
+/* At most 6 lines of text: the list keeps the rest of the height. */
+LlamaCppScreen #details-panel {
+    max-height: 8;
 }
 
 LlamaCppScreen #details,

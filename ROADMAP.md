@@ -57,6 +57,7 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Test | One run of the whole flow on a Linux server, by the author | todo, after 0.1.0 |
 | Release | Final `README.md`, version 0.1.0, changelog section, release script settings and docs | merged (#29) |
 | Change | The transfer bar shows a spinner and `Downloading <name>...` only; the full progress stays on its tab | open (#30) |
+| Change | Details below the list on the llama.cpp, Profiles and Files tabs; the Hugging Face tab focuses the search field, and a letter typed in a list goes there | open (#31) |
 
 Open decisions for the author:
 
