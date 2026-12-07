@@ -241,8 +241,9 @@ class ProfilesScreen(YyamaScreen):
     def _details_text(self, item: ListItem) -> str:
         if item.broken is not None:
             return (
-                f"{item.name}\n\nThis file cannot be read:\n{item.broken.error}\n\n"
-                f"File: {item.broken.file}\n\n"
+                # No empty lines: the panel shows 8 lines without a scroll.
+                f"{item.name}: this file cannot be read.\n{item.broken.error}\n"
+                f"File: {item.broken.file}\n"
                 "It cannot start or be edited here. Delete it (d), or repair the file by hand."
             )
         assert item.row is not None

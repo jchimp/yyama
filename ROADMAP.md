@@ -59,9 +59,10 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Change | The transfer bar shows a spinner and `Downloading <name>...` only; the full progress stays on its tab | merged (#30) |
 | Change | Details below the list on the llama.cpp, Profiles and Files tabs; the Hugging Face tab focuses the search field, and a letter typed in a list goes there | merged (#31) |
 | Docs | Records and docs for #30 and #31: PRD 5.3, README | merged (#32) |
-| Change | Two more Dashboard layouts for a wide screen, `log` and `charts`, with eight cards (adds CPU, RAM, GPU load, VRAM); the `v` key and the setting `dashboard_layout` | open (#33) |
-| Feature | Move the files of the records to a new installs or models folder: `config set <folder key> <folder> --move`, with merge, `--dry-run` and `--yes` | open (#34) |
-| Feature | The same move from the Settings tab: a question after a folder change (Move, Set the folder only, Cancel), the move as a transfer that runs alone, `Ctrl+X` cancels | open (#35) |
+| Change | Two more Dashboard layouts for a wide screen, `log` and `charts`, with eight cards (adds CPU, RAM, GPU load, VRAM); the `v` key and the setting `dashboard_layout` | merged (#33) |
+| Feature | Move the files of the records to a new installs or models folder: `config set <folder key> <folder> --move`, with merge, `--dry-run` and `--yes` | merged (#34) |
+| Feature | The same move from the Settings tab: a question after a folder change (Move, Set the folder only, Cancel), the move as a transfer that runs alone, `Ctrl+X` cancels | merged (#35) |
+| Bug | Empty lines in the details of the Files tab (a full-row field got the height of wrapped text), and in the details of an unreadable profile | open (#36) |
 
 Open decisions for the author:
 

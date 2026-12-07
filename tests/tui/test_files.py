@@ -478,3 +478,25 @@ async def test_a_new_file_from_a_pull_is_listed_when_the_transfer_ends(
 def test_details_text_marks_a_failed_usage_check() -> None:
     fields = details_fields(make_entry("a"), None, "state.json is not valid.")
     assert fields["Used by"] == "could not check: state.json is not valid."
+
+
+async def test_the_details_rows_have_no_empty_lines_between_them(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    # A long path and a long source: a value that needs more room must not make its row higher.
+    fakes.files.entries = [make_entry("smol", repo="bartowski/SmolLM2-135M-Instruct-GGUF")]
+    async with run_tui(size=(120, 40)) as (app, pilot):
+        await pilot.press("3")
+        await wait_until(pilot, lambda: details(app)["Used by"] == "nothing")
+        screen = files_screen(app)
+        shown = [
+            label for label in FIELD_LABELS if screen.query_one(f"#label-{field_id(label)}").display
+        ]
+        tops = sorted({screen.query_one(f"#label-{field_id(label)}").region.y for label in shown})
+        # Path, Source, Used by, four rows of two fields, Projector: one line each.
+        assert len(tops) == 8
+        assert tops == list(range(tops[0], tops[0] + 8))
+        # A full row has its value next to its label, to the right edge of the panel.
+        path = screen.query_one("#value-path").region
+        assert path.y == tops[0]
+        assert path.width > 90
