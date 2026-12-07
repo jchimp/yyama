@@ -42,6 +42,14 @@ def test_the_theme_is_stored_in_config_toml(paths: Paths) -> None:
     assert 'theme = "light"' in paths.config_file.read_text(encoding="utf-8")
 
 
+def test_the_dashboard_layout_is_stored_in_config_toml(paths: Paths) -> None:
+    services = build_services(paths)
+    assert services.settings.dashboard_layout() == "classic"
+    services.settings.set_dashboard_layout("log")
+    assert services.settings.dashboard_layout() == "log"
+    assert 'dashboard_layout = "log"' in paths.config_file.read_text(encoding="utf-8")
+
+
 def test_a_folder_setting_applies_to_the_next_call(paths: Paths, tmp_path: Path) -> None:
     services = build_services(paths)
     other = tmp_path / "elsewhere"

@@ -4,13 +4,14 @@ from pathlib import Path
 
 from yyama.config.settings import Setting, SettingChange, SettingKey
 from yyama.core.errors import YyamaError
-from yyama.core.schemas import ThemeName
+from yyama.core.schemas import DASHBOARD_LAYOUTS, DashboardLayout, ThemeName
 from yyama.tui.services.settings import SettingsSnapshot
 
 DEFAULTS: dict[SettingKey, str | None] = {
     "installs_dir": "home/bin",
     "models_dir": "home/models",
     "theme": "dark",
+    "dashboard_layout": "classic",
     "default_install": None,
     "default_profile": None,
     "port_range_start": "8080",
@@ -18,7 +19,8 @@ DEFAULTS: dict[SettingKey, str | None] = {
 
 
 class FakeSettings:
-    """Settings in memory: `values` by key (a missing key is at its default), `stored_theme`.
+    """Settings in memory: `values` by key (a missing key is at its default), `stored_theme`,
+    `stored_layout`.
 
     `refuse` maps a key to the error that `set` raises for it. `changes` maps a key to the
     count of records outside the folder (`missing`, `total`) that `set` and `unset` report.
@@ -27,6 +29,7 @@ class FakeSettings:
     def __init__(self) -> None:
         self.values: dict[SettingKey, str] = {}
         self.stored_theme: ThemeName = "dark"
+        self.stored_layout: DashboardLayout = "classic"
         self.install_ids: list[str] = []
         self.profile_names: list[str] = []
         self.home = Path("home")
@@ -67,12 +70,16 @@ class FakeSettings:
         if key in self.refuse:
             raise self.refuse[key]
         self.values[key] = value
+        if key == "dashboard_layout":
+            self.stored_layout = next(name for name in DASHBOARD_LAYOUTS if name == value)
         missing, total = self.changes.get(key, (0, 0))
         return SettingChange(Setting(key, value, False), missing, total)
 
     def unset(self, key: SettingKey) -> SettingChange:
         self._check("unset", key)
         self.values.pop(key, None)
+        if key == "dashboard_layout":
+            self.stored_layout = "classic"
         missing, total = self.changes.get(key, (0, 0))
         return SettingChange(self._setting(key), missing, total)
 
@@ -84,3 +91,12 @@ class FakeSettings:
         self._check("set_theme", name)
         self.stored_theme = name
         self.values["theme"] = name
+
+    def dashboard_layout(self) -> DashboardLayout:
+        self._check("dashboard_layout")
+        return self.stored_layout
+
+    def set_dashboard_layout(self, name: DashboardLayout) -> None:
+        self._check("set_dashboard_layout", name)
+        self.stored_layout = name
+        self.values["dashboard_layout"] = name

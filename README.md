@@ -94,7 +94,9 @@ On a new machine the Dashboard lists what is missing and names the tab for each 
 2. Tab **Hugging Face**: search, open a repository, select a file, pull it.
 3. Tab **Profiles**: create a profile for the model.
 4. Start the profile. The **Dashboard** shows the server, its log and its charts: tokens per
-   second, CPU, RAM, VRAM, GPU load and GPU temperature.
+   second, CPU, RAM, VRAM, GPU load and GPU temperature. On a screen of 100 columns or more,
+   `v` changes the layout: `classic`, `log` (cards and a log on half of the height) or
+   `charts` (cards and charts, no log panel).
 
 Every action has a key and a button for the mouse. `?` shows the keys of the current screen.
 Quit leaves the servers running. On the Hugging Face tab the cursor starts in the search
@@ -127,7 +129,7 @@ Everything after `--` goes to `llama-server` unchanged.
 | `profile list`, `show`, `create`, `edit`, `rename`, `rm`, `default` | Manage profiles |
 | `run [profile-or-model]`, `stop <name>`, `stop --all` | Start and stop servers |
 | `ps`, `logs <name> [-f]`, `stats [--watch]` | Look at running servers |
-| `config get`, `config set <key> <value>`, `config unset <key>` | Folders and theme |
+| `config get`, `config set <key> <value>`, `config unset <key>` | Folders, theme and Dashboard layout |
 | `tui` | Open the TUI |
 
 List commands accept `--json`. Commands that delete something ask for confirmation; `--yes`

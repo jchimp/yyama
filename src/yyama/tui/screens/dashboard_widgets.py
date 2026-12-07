@@ -61,6 +61,32 @@ def format_watts(value: float) -> str:
     return f"{value:.0f} W"
 
 
+def ram_text(hardware: HardwareSample | None, percent: float) -> str:
+    """Write the RAM in use: `41% 26.1/64.0 GiB`, or the percentage only with no byte count.
+
+    Args:
+        hardware: The newest sample, or None before the first one.
+        percent: RAM in use, 0 to 100.
+    """
+    if hardware is None or hardware.ram_used_bytes is None:
+        return format_percent(percent)
+    total = hardware.ram_total_bytes
+    size = NOT_AVAILABLE if total is None else f"{total / _GIB:.1f}"
+    return f"{format_percent(percent)} {hardware.ram_used_bytes / _GIB:.1f}/{size} GiB"
+
+
+def vram_total_bytes(hardware: HardwareSample | None) -> int | None:
+    """Return the video memory of all GPUs together, or None when no GPU gives its size.
+
+    Args:
+        hardware: The newest sample, or None before the first one.
+    """
+    if hardware is None:
+        return None
+    sizes = [gpu.vram_total_bytes for gpu in hardware.gpus if gpu.vram_total_bytes is not None]
+    return sum(sizes) if sizes else None
+
+
 def _empty_gpu_history() -> GpuHistory:
     return GpuHistory([], [], [], [])
 
@@ -150,12 +176,7 @@ class HardwarePanel(Vertical):
         yield Vertical(id="gpus")
 
     def _ram_text(self, value: float) -> str:
-        hardware = self._hardware
-        if hardware is None or hardware.ram_used_bytes is None:
-            return format_percent(value)
-        total = hardware.ram_total_bytes
-        size = NOT_AVAILABLE if total is None else f"{total / _GIB:.1f}"
-        return f"{format_percent(value)} {hardware.ram_used_bytes / _GIB:.1f}/{size} GiB"
+        return ram_text(self._hardware, value)
 
     @property
     def gpu_groups(self) -> list[GpuGroup]:

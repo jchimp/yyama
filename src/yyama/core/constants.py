@@ -28,6 +28,13 @@ type ThemeName = Literal["dark", "light"]
 THEMES: tuple[ThemeName, ...] = ("dark", "light")
 DEFAULT_THEME: ThemeName = "dark"
 
+type DashboardLayout = Literal["classic", "log", "charts"]
+"""How the Dashboard uses a wide screen. `classic`: cards, line charts and the log. `log`: two
+rows of cards, and the log on half of the height. `charts`: two rows of cards and the line
+charts, with no log panel."""
+DASHBOARD_LAYOUTS: tuple[DashboardLayout, ...] = ("classic", "log", "charts")
+DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = "classic"
+
 type FileKind = Literal["model", "mmproj"]
 """`mmproj` is a multimodal projector: it is loaded next to a model and cannot run alone."""
 

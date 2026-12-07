@@ -20,7 +20,19 @@ Rules for this file (release scripts read it, so keep the structure exact):
 
 ## Unreleased
 
+### Added
+
+- The Dashboard has two more layouts for a screen of 100 columns or more. `log` shows eight
+  cards (token rates, CPU, RAM, GPU load, VRAM, GPU watts, GPU temperature) and the log on
+  half of the height. `charts` shows the eight cards and the line charts, with no log panel;
+  `l` still shows the log. Press `v` on the Dashboard to go to the next layout. The choice is
+  stored as the setting `dashboard_layout`, which the Settings tab and
+  `config set dashboard_layout classic|log|charts` also change. (#33)
+
 ### Changed
+
+- From 100 to 119 columns the Dashboard cards have short titles (`Gen`, `Prompt`, `Watts`,
+  `Temp`), because `GPU watts` and `GPU temp` were both cut to `GPU ...` there. (#33)
 
 - The bar above the footer shows a spinner and a short message (`Downloading smol...`) while
   a download runs, not the full progress and a Cancel button. The Hugging Face and llama.cpp
