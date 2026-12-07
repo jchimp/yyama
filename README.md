@@ -130,6 +130,7 @@ Everything after `--` goes to `llama-server` unchanged.
 | `run [profile-or-model]`, `stop <name>`, `stop --all` | Start and stop servers |
 | `ps`, `logs <name> [-f]`, `stats [--watch]` | Look at running servers |
 | `config get`, `config set <key> <value>`, `config unset <key>` | Folders, theme and Dashboard layout |
+| `config set models_dir <folder> --move` (also `installs_dir`) | Move the GGUF files or the installs to a new folder, then use it |
 | `tui` | Open the TUI |
 
 List commands accept `--json`. Commands that delete something ask for confirmation; `--yes`

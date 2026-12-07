@@ -188,30 +188,79 @@ def _count_missing(paths: Paths, key: FolderKey) -> tuple[int, int]:
     return missing, len(locations)
 
 
-def _set_folder(home: Path, key: FolderKey, value: str | None, cwd: Path) -> SettingChange:
-    """Set a folder, or with `value` None go back to the default folder.
+def current_folder(home: Path, key: FolderKey) -> Path:
+    """Return the folder that a folder setting has now (the default folder when not set).
 
-    Files are not moved: a move of many GB can fail halfway. Records are relative to the
-    folder, so files that the user copies with the same subfolders are found again.
+    Args:
+        home: The data folder.
+        key: `installs_dir` or `models_dir`.
+
+    Raises:
+        YyamaError: `config.toml` is not valid.
     """
-    base = get_paths(home)
+    return _folder_of(home, read_config(get_paths(home)), key)[0]
+
+
+def resolve_folder(
+    home: Path, key: FolderKey, value: str | None, cwd: Path, *, create: bool = True
+) -> Path:
+    """Make the absolute folder of a new folder setting, and check that it can be used.
+
+    Args:
+        home: The data folder.
+        key: `installs_dir` or `models_dir`.
+        value: The folder as typed. None is the default folder.
+        cwd: The folder that a relative path is resolved from.
+        create: Create the folder and prove that a file can be written there. False only
+            checks the overlap rules, for a dry run that must change nothing.
+
+    Raises:
+        YyamaError: The folder overlaps the data folder or the other folder setting, or it
+            cannot be created or written to.
+    """
     folder = (
         _default_folder(home, key) if value is None else cwd / Path(value).expanduser()
     ).resolve()
     # Also for the default folder: the other setting can point into it.
-    _check_no_overlap(home, read_config(base), key, folder)
-    _check_writable(folder)
+    _check_no_overlap(home, read_config(get_paths(home)), key, folder)
+    if create:
+        _check_writable(folder)
+    return folder
+
+
+def store_folder(home: Path, key: FolderKey, folder: Path, *, is_default: bool) -> SettingChange:
+    """Write a folder setting, and count the records whose files are not in the folder.
+
+    Args:
+        home: The data folder.
+        key: `installs_dir` or `models_dir`.
+        folder: The folder, from `resolve_folder`.
+        is_default: True removes the setting from the file: `folder` is the default folder.
+
+    Raises:
+        YyamaError: Another command changed the other folder setting meanwhile and the two
+            now overlap, or `config.toml` cannot be written.
+    """
 
     def change(config: Config) -> Config:
         # Checked again under the lock: another command can change the other setting meanwhile.
         _check_no_overlap(home, config, key, folder)
-        stored = None if value is None else folder
-        return config.model_copy(update={key: stored})
+        return config.model_copy(update={key: None if is_default else folder})
 
-    config = update_config(base, change)
+    config = update_config(get_paths(home), change)
     paths = get_paths(home, installs_dir=config.installs_dir, models_dir=config.models_dir)
     missing, total = _count_missing(paths, key)
     return SettingChange(_setting_of(home, config, key), missing, total)
+
+
+def _set_folder(home: Path, key: FolderKey, value: str | None, cwd: Path) -> SettingChange:
+    """Set a folder, or with `value` None go back to the default folder.
+
+    Files are not moved here; `yyama.config.move` does that. Records are relative to the
+    folder, so files that the user copies with the same subfolders are found again.
+    """
+    folder = resolve_folder(home, key, value, cwd)
+    return store_folder(home, key, folder, is_default=value is None)
 
 
 def _parse_theme(text: str) -> ThemeName:
