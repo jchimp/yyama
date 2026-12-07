@@ -24,6 +24,8 @@ from pydantic import (
 # The plain values are in `constants.py`, which does not import Pydantic. They are imported
 # here as well, so that `schemas` stays the one place to import the shared types from.
 from yyama.core.constants import BACKENDS as BACKENDS
+from yyama.core.constants import DASHBOARD_LAYOUTS as DASHBOARD_LAYOUTS
+from yyama.core.constants import DEFAULT_DASHBOARD_LAYOUT as DEFAULT_DASHBOARD_LAYOUT
 from yyama.core.constants import DEFAULT_HOST as DEFAULT_HOST
 from yyama.core.constants import DEFAULT_PORT_RANGE_START as DEFAULT_PORT_RANGE_START
 from yyama.core.constants import DEFAULT_THEME as DEFAULT_THEME
@@ -31,6 +33,7 @@ from yyama.core.constants import NAME_PATTERN as NAME_PATTERN
 from yyama.core.constants import NAME_RULE as NAME_RULE
 from yyama.core.constants import THEMES as THEMES
 from yyama.core.constants import Backend as Backend
+from yyama.core.constants import DashboardLayout as DashboardLayout
 from yyama.core.constants import FileKind as FileKind
 from yyama.core.constants import ThemeName as ThemeName
 from yyama.core.constants import check_name as check_name
@@ -208,6 +211,8 @@ class Config(_Record):
     """Folder of the GGUF files. When None, `models/` in the data folder."""
     theme: ThemeName | None = None
     """Color theme of the TUI. When None, `DEFAULT_THEME`."""
+    dashboard_layout: DashboardLayout | None = None
+    """Layout of the Dashboard tab. When None, `DEFAULT_DASHBOARD_LAYOUT`."""
     default_install: Name | None = None
     """Install id used when a profile names none."""
     default_profile: Name | None = None

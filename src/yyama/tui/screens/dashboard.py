@@ -1,5 +1,9 @@
 """The Dashboard tab (PRD 5.1, 5.2): servers, cards, token and load charts, log, actions.
 
+A wide screen has three layouts (`DashboardLayout`, the `dashboard_layout` setting). All of
+them use the same widgets: a layout is a class of the screen, and `dashboard.tcss` shows,
+hides and sizes the panels for it.
+
 The statistics loop lives here, as one async worker of this screen. The Dashboard is the
 first mode of the app and a mode keeps its screen until the app quits, so the worker runs for
 the life of the app, also while another tab is open: the charts have no hole after a visit to
@@ -19,7 +23,7 @@ from functools import partial
 from typing import ClassVar
 
 from rich.text import Text
-from textual import on
+from textual import events, on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Container, Horizontal, Vertical
@@ -28,7 +32,12 @@ from textual.theme import Theme
 from textual.widgets import DataTable, Log, Static
 
 from yyama.core.errors import YyamaError
-from yyama.core.schemas import Profile
+from yyama.core.schemas import (
+    DASHBOARD_LAYOUTS,
+    DEFAULT_DASHBOARD_LAYOUT,
+    DashboardLayout,
+    Profile,
+)
 from yyama.tui.app_access import app_of
 from yyama.tui.context import is_ascii
 from yyama.tui.screens.base import NARROW, WIDE, WIDE_MIN_COLUMNS, YyamaScreen
@@ -42,6 +51,7 @@ from yyama.tui.screens.dashboard_model import (
     combine_series,
     figures_lines,
     format_rate,
+    format_used_of_total,
     profile_key,
 )
 from yyama.tui.screens.dashboard_widgets import (
@@ -54,9 +64,12 @@ from yyama.tui.screens.dashboard_widgets import (
     TableRow,
     format_temperature,
     format_watts,
+    ram_text,
+    vram_total_bytes,
 )
 from yyama.tui.services.servers import (
     ExternalServer,
+    HardwareSample,
     History,
     ServerHistory,
     ServerList,
@@ -71,7 +84,7 @@ from yyama.tui.widgets.dialogs import ConfirmDialog
 from yyama.tui.widgets.glyphs import glyphs_for
 from yyama.tui.widgets.line_chart import ChartSeries, LineChart
 from yyama.tui.widgets.notice import show_error, show_info, show_warning
-from yyama.tui.widgets.sparkline_panel import SparklinePanel
+from yyama.tui.widgets.sparkline_panel import SparklinePanel, format_percent
 
 
 @dataclass(frozen=True)
@@ -102,7 +115,30 @@ left column grows too."""
 LARGE_LOG = "-log-large"
 """Class of the screen while the log fills the body."""
 
-_START_READS = frozenset({"sample", "lists", "setup"})
+LAYOUT_CLASSES: dict[DashboardLayout, str] = {"log": "-layout-log", "charts": "-layout-charts"}
+"""Class of the screen for each layout that is not the classic one. A narrow screen never has
+one: its panels stack in one way only."""
+
+_CARD_TITLES: dict[str, tuple[str, str]] = {
+    "card-gen": ("Gen t/s", "Gen"),
+    "card-prompt": ("Prompt t/s", "Prompt"),
+    "card-cpu": ("CPU", "CPU"),
+    "card-ram": ("RAM", "RAM"),
+    "card-gpu": ("GPU load", "GPU"),
+    "card-vram": ("VRAM", "VRAM"),
+    "card-watts": ("GPU watts", "Watts"),
+    "card-temp": ("GPU temp", "Temp"),
+}
+"""The title of each card and its short form, in the order of the screen."""
+
+FULL_TITLE_MIN_COLUMNS = 120
+"""Under this width a card next to the servers is 11 columns: `GPU watts` and `GPU temp` would
+both be cut to `GPU ...`, so the short titles are used. The value has the unit."""
+
+_EXTRA_CARDS = frozenset({"card-cpu", "card-ram", "card-gpu", "card-vram"})
+"""The cards that only the layouts with two rows of cards show."""
+
+_START_READS = frozenset({"sample", "lists", "setup", "layout"})
 """The reads that the Dashboard starts at its mount (see `DashboardScreen.settled`)."""
 
 
@@ -122,8 +158,11 @@ class DashboardScreen(YyamaScreen):
         "is stopped only after a question. Profile starts another profile, next to the "
         "selected server or in its place. Log shows the log on the whole screen: arrows "
         "and Page Up/Down scroll, f turns the follow on and off, Escape goes back. URL shows "
-        "the OpenAI base URL and the environment variables for PowerShell and Bash. Quit does "
-        "not stop the servers."
+        "the OpenAI base URL and the environment variables for PowerShell and Bash. Layout "
+        "goes to the next layout of a screen of 100 columns or more and stores it: classic "
+        "(four cards, the line charts, the log), log (eight cards and the log on half of the "
+        "height), charts (eight cards and the line charts; the Log key still shows the log). "
+        "Quit does not stop the servers."
     )
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("s", "start", "Start"),
@@ -131,6 +170,7 @@ class DashboardScreen(YyamaScreen):
         Binding("p", "change_profile", "Profile"),
         Binding("l", "view_log", "Log"),
         Binding("u", "show_url", "URL"),
+        Binding("v", "next_layout", "Layout"),
         Binding("f", "toggle_follow", "Follow"),
         Binding("escape", "close_log", "Back"),
     ]
@@ -191,7 +231,11 @@ class DashboardScreen(YyamaScreen):
         self._listing_busy = False
         self._setup_busy = False
         self._ended_reads: set[str] = set()
-        """The reads ("sample", "lists", "setup") that ended once, with a result or an error."""
+        """The reads (`_START_READS`) that ended once, with a result or an error."""
+        self._layout: DashboardLayout = DEFAULT_DASHBOARD_LAYOUT
+        self._layout_changes = 0
+        """Presses of the Layout key. A read that began before a press must not undo it."""
+        self._layout_saving = False
         self._action_states: tuple[bool | None, ...] = ()
         self._texts: dict[str, str] = {}
         self._ending = False
@@ -199,17 +243,23 @@ class DashboardScreen(YyamaScreen):
     # --- Build -------------------------------------------------------------------------------
 
     def compose_body(self) -> ComposeResult:
-        """Make the panels: servers and cards, charts (tokens and hardware), and the log."""
+        """Make the panels: servers and cards, charts (tokens and hardware), and the log.
+
+        Every layout has all the panels and all the cards; `dashboard.tcss` hides some.
+        """
         with Container(id="dash"):
             with Container(id="top"):
                 with Vertical(id="servers-panel", classes="panel"):
                     yield ServerTable(id="servers")
                     yield ActionBar("s", "x", "p", "l", "u", id="actions")
                 with Horizontal(id="cards"):
-                    for card_id, title, format_value in self._card_specs():
+                    for card_id, format_value in self._card_formats():
                         card = SparklinePanel("", format_value=format_value, id=card_id)
                         card.add_class("panel", "card")
-                        card.border_title = title
+                        # The classic layout has no room for these: the hardware panel has
+                        # their values.
+                        card.set_class(card_id in _EXTRA_CARDS, "card-extra")
+                        card.border_title = _CARD_TITLES[card_id][0]
                         yield card
             with Container(id="charts"):
                 with Vertical(id="tokens-panel", classes="panel"):
@@ -231,6 +281,7 @@ class DashboardScreen(YyamaScreen):
         self.run_worker(self._sample_loop(), group="sample", description="statistics loop")
         self._read_lists()
         self._read_setup()
+        self._read_layout()
         self._render_all()
 
     def on_unmount(self) -> None:
@@ -364,6 +415,73 @@ class DashboardScreen(YyamaScreen):
 
         self.run_blocking(work, show, on_error=failed, group="setup")
 
+    def _read_layout(self) -> None:
+        changes = self._layout_changes
+
+        def show(layout: DashboardLayout) -> None:
+            self._ended_reads.add("layout")
+            # A press of the Layout key during the read is newer than what the file had.
+            if changes == self._layout_changes and not self._layout_saving:
+                self._layout = layout
+                self._apply_layout()
+
+        def failed(error: YyamaError) -> None:
+            self._ended_reads.add("layout")
+            show_error(self, error, title="Dashboard layout")
+
+        self.run_blocking(
+            self.services.settings.dashboard_layout, show, on_error=failed, group="layout"
+        )
+
+    def _apply_layout(self) -> None:
+        # In Python and not as `.-wide.-layout-log` in the CSS: one class per rule keeps the
+        # rules of a layout as strong as the rules of the large log, which come after them.
+        wide = self.size.width >= WIDE_MIN_COLUMNS
+        for layout, name in LAYOUT_CLASSES.items():
+            self.set_class(wide and layout == self._layout, name)
+
+    def _apply_card_titles(self) -> None:
+        # A narrow screen has the cards over its full width: the titles fit there.
+        short = WIDE_MIN_COLUMNS <= self.size.width < FULL_TITLE_MIN_COLUMNS
+        for card_id, titles in _CARD_TITLES.items():
+            self.query_one(f"#{card_id}").border_title = titles[1 if short else 0]
+
+    def on_resize(self, event: events.Resize) -> None:
+        """Use the layout only while the screen is wide, and card titles that fit.
+
+        Args:
+            event: The resize event.
+        """
+        del event
+        self._apply_layout()
+        self._apply_card_titles()
+
+    def _store_layout(self) -> None:
+        # One write at a time, so that the last choice is the last write.
+        if self._layout_saving:
+            return
+        layout = self._layout
+        settings = self.services.settings
+        self._layout_saving = True
+
+        def done(result: None) -> None:
+            del result
+            self._layout_saving = False
+            if self._layout != layout:
+                self._store_layout()
+
+        def failed(error: YyamaError) -> None:
+            self._layout_saving = False
+            show_error(self, error, title="Dashboard layout")
+
+        self.run_blocking(
+            lambda: settings.set_dashboard_layout(layout),
+            done,
+            on_error=failed,
+            group="layout-save",
+            exclusive=False,
+        )
+
     def _on_transfer_finished(self, data: object) -> None:
         del data
         # An install or a pull that ends makes the checklist shorter.
@@ -373,6 +491,8 @@ class DashboardScreen(YyamaScreen):
         if mode == self.TAB_ID:
             self._read_lists()
             self._read_setup()
+            # The Settings tab can have changed it.
+            self._read_layout()
             self._render_all()
             self._follow(self._log_target(self._selected_row()), force=True)
         else:
@@ -492,14 +612,27 @@ class DashboardScreen(YyamaScreen):
 
     # --- Cards, charts and figures -----------------------------------------------------------
 
-    def _card_specs(self) -> list[tuple[str, str, Callable[[float], str]]]:
-        """(id, title, text of a value) of each card, in the order of the screen."""
+    def _card_formats(self) -> list[tuple[str, Callable[[float], str]]]:
+        """(id, text of a value) of each card, in the order of the screen."""
         return [
-            ("card-gen", "Gen t/s", format_rate),
-            ("card-prompt", "Prompt t/s", format_rate),
-            ("card-watts", "GPU watts", format_watts),
-            ("card-temp", "GPU temp", lambda value: format_temperature(value, is_ascii(self))),
+            ("card-gen", format_rate),
+            ("card-prompt", format_rate),
+            ("card-cpu", format_percent),
+            ("card-ram", self._ram_text),
+            ("card-gpu", format_percent),
+            ("card-vram", self._vram_text),
+            ("card-watts", format_watts),
+            ("card-temp", lambda value: format_temperature(value, is_ascii(self))),
         ]
+
+    def _hardware(self) -> HardwareSample | None:
+        return None if self._snapshot is None else self._snapshot.hardware
+
+    def _ram_text(self, value: float) -> str:
+        return ram_text(self._hardware(), value)
+
+    def _vram_text(self, value: float) -> str:
+        return format_used_of_total(value, vram_total_bytes(self._hardware()))
 
     def _render_cards(self, tokens: ServerHistory | None) -> None:
         def show(card_id: str, values: Sequence[float | None]) -> None:
@@ -508,8 +641,13 @@ class DashboardScreen(YyamaScreen):
         # No server selected, or one with no statistics: the token cards say `n/a`.
         show("card-gen", tokens.generated_tokens_per_second if tokens else [])
         show("card-prompt", tokens.prompt_tokens_per_second if tokens else [])
-        # One card for all GPUs: the power of all together, and the hottest.
+        show("card-cpu", self._history.cpu_percent)
+        show("card-ram", self._history.ram_percent)
+        # One card for all GPUs: the busiest, the memory and the power of all together, and
+        # the hottest.
         gpus = list(self._history.gpus.values())
+        show("card-gpu", combine_series([gpu.load_percent for gpu in gpus], max))
+        show("card-vram", combine_series([gpu.vram_used_bytes for gpu in gpus], sum))
         show("card-watts", combine_series([gpu.power_w for gpu in gpus], sum))
         show("card-temp", combine_series([gpu.temperature_c for gpu in gpus], max))
 
@@ -658,7 +796,7 @@ class DashboardScreen(YyamaScreen):
             return large
         if action == "view_log":
             return True if large or self._log_target(row) is not None else None
-        if large and action in ("start", "stop", "change_profile", "show_url"):
+        if large and action in ("start", "stop", "change_profile", "show_url", "next_layout"):
             return False
         if action == "start":
             return True if row is not None and row.kind == "profile" else None
@@ -886,6 +1024,23 @@ class DashboardScreen(YyamaScreen):
         if log.auto_scroll:
             log.scroll_end(animate=False)
         self.query_one("#log-panel").border_title = self._log_title()
+
+    def action_next_layout(self) -> None:
+        """Go to the next layout, and store it in `config.toml`."""
+        if self.has_class(LARGE_LOG):
+            return
+        names = DASHBOARD_LAYOUTS
+        self._layout = names[(names.index(self._layout) + 1) % len(names)]
+        self._layout_changes += 1
+        self._apply_layout()
+        self._store_layout()
+        if self.has_class(NARROW):
+            # Nothing on the screen changes, so the key must say what it did.
+            show_info(
+                self,
+                f"Dashboard layout: {self._layout}. It shows on a screen of "
+                f"{WIDE_MIN_COLUMNS} columns or more.",
+            )
 
     def action_show_url(self) -> None:
         """Show the OpenAI base URL and the environment variables of the selected server."""

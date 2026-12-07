@@ -7,7 +7,12 @@
    - the log, over the full width (one third).
    Narrow: servers, then the cards, then the token chart next to the hardware panel, then the
    log. When the terminal is short (under 34 rows) the log panel is the first thing to go:
-   `l` still shows it on the whole body. */
+   `l` still shows it on the whole body.
+
+   A wide screen has two more layouts (the `dashboard_layout` setting, the `v` key). The screen
+   has the class `-layout-log` or `-layout-charts` for them, and never while it is narrow:
+   - log: the servers next to eight cards in two rows, then the log; each has half the height.
+   - charts: the servers next to the eight cards, then the two charts. No log panel. */
 
 DashboardScreen > .screen-body {
     padding: 0;
@@ -209,6 +214,63 @@ DashboardScreen.-narrow #log-panel {
 }
 
 DashboardScreen.-narrow.-short #log-panel {
+    display: none;
+}
+
+/* --- The layouts `log` and `charts` of a wide screen --- */
+
+/* CPU, RAM, GPU load and VRAM: the classic layout has them in the hardware panel. */
+DashboardScreen .card-extra {
+    display: none;
+}
+
+DashboardScreen.-layout-log .card-extra,
+DashboardScreen.-layout-charts .card-extra {
+    display: block;
+}
+
+/* Two rows of four cards. A card needs 4 rows: its border, its value and its chart. */
+DashboardScreen.-layout-log #cards,
+DashboardScreen.-layout-charts #cards {
+    layout: grid;
+    grid-size: 4 2;
+    min-height: 8;
+}
+
+/* log: the top band and the log panel (1fr already) share the height. */
+DashboardScreen.-layout-log #top {
+    height: 1fr;
+}
+
+DashboardScreen.-layout-log #servers-panel {
+    height: 100%;
+}
+
+DashboardScreen.-layout-log #servers {
+    height: 1fr;
+    max-height: 100%;
+}
+
+DashboardScreen.-layout-log #charts {
+    display: none;
+}
+
+/* charts: the charts get the height of the log too. */
+DashboardScreen.-layout-charts #log-panel {
+    display: none;
+}
+
+DashboardScreen.-layout-charts #charts {
+    height: 1fr;
+}
+
+/* As high as the two rows of cards next to it, also with one server. */
+DashboardScreen.-layout-charts #servers-panel {
+    min-height: 8;
+}
+
+/* The RAM and VRAM cards show these values. */
+DashboardScreen.-layout-charts #hardware-panel .hw-row {
     display: none;
 }
 

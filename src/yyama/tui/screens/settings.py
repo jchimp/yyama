@@ -1,4 +1,4 @@
-"""The Settings tab (PRD 4.7, 5.1, 5.3): the six settings of `config.toml`.
+"""The Settings tab (PRD 4.7, 5.1, 5.3): the settings of `config.toml`.
 
 Each setting has one field. A text field is saved with Enter or Ctrl+S, a choice is saved when
 it changes, and Unset (Ctrl+R, or the button of the row) returns a setting to its default. The
@@ -18,7 +18,7 @@ from textual.dom import DOMNode
 from textual.widgets import Button, Input, Select, Static
 
 from yyama.core.errors import YyamaError
-from yyama.core.schemas import THEMES
+from yyama.core.schemas import DASHBOARD_LAYOUTS, THEMES
 from yyama.tui.screens.base import YyamaScreen
 from yyama.tui.services.settings import Setting, SettingChange, SettingKey, SettingsSnapshot
 from yyama.tui.widgets.action_bar import ActionBar
@@ -30,7 +30,10 @@ from yyama.tui.widgets.path_text import PathText
 NOT_SET = ""
 """The value of the "(not set)" choice. An install id or a profile name is never empty."""
 
-type RowKind = Literal["folder", "text", "theme", "choice"]
+type RowKind = Literal["folder", "text", "theme", "layout", "choice"]
+
+_FIXED_CHOICES: dict[RowKind, tuple[str, ...]] = {"theme": THEMES, "layout": DASHBOARD_LAYOUTS}
+"""The values of a setting whose choices never change. The first one is the default."""
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,15 @@ ROWS: tuple[_Row, ...] = (
         "Theme",
         "theme",
         "dark or light. The change applies at once and is stored in config.toml.",
+    ),
+    _Row(
+        "dashboard_layout",
+        "Dashboard layout",
+        "layout",
+        "How the Dashboard uses a screen of 100 columns or more. classic: four cards, the "
+        "line charts and the log. log: eight cards in two rows, and the log on half of the "
+        "height. charts: eight cards and the line charts, with no log panel. The v key of "
+        "the Dashboard changes it too.",
     ),
     _Row(
         "default_install",
@@ -113,7 +125,7 @@ class SettingsScreen(YyamaScreen):
     TAB_ID = "settings"
     CSS_PATH = "settings.tcss"
     HELP = (
-        "The six settings of config.toml. Type a folder or a port and press Enter (or Ctrl+S) "
+        "The settings of config.toml. Type a folder or a port and press Enter (or Ctrl+S) "
         "to save it; the rules of `yyama config set` apply, and a refusal says why. A choice "
         "is saved when you change it, and the theme applies at once. Unset (Ctrl+R, or the "
         "button of the row) returns the focused setting to its default. Tab moves to the next "
@@ -168,12 +180,13 @@ class SettingsScreen(YyamaScreen):
     def _row_widgets(self, row: _Row) -> ComposeResult:
         with HorizontalGroup(classes="setting-row"):
             yield Static(row.label, classes="setting-label", markup=False)
-            if row.kind == "theme":
+            if row.kind in _FIXED_CHOICES:
+                names = _FIXED_CHOICES[row.kind]
                 yield ChoiceSelect(
-                    [(name, name) for name in THEMES],
+                    [(name, name) for name in names],
                     id=f"field-{row.key}",
                     allow_blank=False,
-                    value="dark",
+                    value=names[0],
                     compact=True,
                 )
             elif row.kind == "choice":
@@ -287,12 +300,12 @@ class SettingsScreen(YyamaScreen):
         elif isinstance(field, ChoiceSelect):
             # A programmatic change is not a choice of the user, so it must not save.
             with self.prevent(Select.Changed):
-                if row.kind == "theme":
-                    field.value = setting.value or "dark"
+                if row.kind in _FIXED_CHOICES:
+                    field.value = setting.value or _FIXED_CHOICES[row.kind][0]
                 else:
                     field.set_options(self._choices(row, setting))
                     field.value = setting.value or NOT_SET
-        marks_default = row.kind in ("folder", "text", "theme")
+        marks_default = row.kind in ("folder", "text", "theme", "layout")
         self.query_one(f"#status-{row.key}", Static).update(
             "(default)" if marks_default and setting.is_default else ""
         )
@@ -502,7 +515,7 @@ class SettingsScreen(YyamaScreen):
         self._say("problem", f"Not saved. {row.label}: {error.message}{hint}")
         show_error(self, error)
         # A choice goes back to what is stored. A typed text stays, so a typo is not lost.
-        if row.kind in ("theme", "choice"):
+        if row.kind in ("theme", "layout", "choice"):
             self._show_row(row)
 
     def _say(self, kind: Literal["ok", "problem"], text: str, warning: str | None = None) -> None:

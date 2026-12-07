@@ -23,7 +23,14 @@ from yyama.config.settings import (
     unset_setting,
 )
 from yyama.core.paths import HOME_ENV_VAR, get_paths
-from yyama.core.schemas import DEFAULT_THEME, THEMES, ThemeName
+from yyama.core.schemas import (
+    DASHBOARD_LAYOUTS,
+    DEFAULT_DASHBOARD_LAYOUT,
+    DEFAULT_THEME,
+    THEMES,
+    DashboardLayout,
+    ThemeName,
+)
 from yyama.core.store import list_profile_names, open_stores
 
 # A screen imports no feature module. These are the types and names it needs from the feature.
@@ -42,7 +49,7 @@ class SettingsSnapshot:
     """Everything the Settings screen shows, read in one call.
 
     Attributes:
-        settings: The six settings, in the order of `SETTING_KEYS`.
+        settings: The settings, in the order of `SETTING_KEYS`.
         install_ids: The ids of the installs, for the `default_install` choice.
         profile_names: The names of the profiles, for the `default_profile` choice.
         home: The data folder.
@@ -109,6 +116,22 @@ class SettingsService(Protocol):
         """
         ...
 
+    def dashboard_layout(self) -> DashboardLayout:
+        """Return the Dashboard layout of `config.toml`, or the default layout.
+
+        Raises:
+            YyamaError: `config.toml` is not valid.
+        """
+        ...
+
+    def set_dashboard_layout(self, name: DashboardLayout) -> None:
+        """Store the Dashboard layout. The Dashboard screen applies it.
+
+        Raises:
+            YyamaError: `config.toml` cannot be written.
+        """
+        ...
+
 
 class RealSettings:
     """`SettingsService` over `yyama.config.settings`."""
@@ -159,3 +182,16 @@ class RealSettings:
     def set_theme(self, name: ThemeName) -> None:
         """See `SettingsService.set_theme`."""
         set_setting(self._home, "theme", name, Path.cwd())
+
+    def dashboard_layout(self) -> DashboardLayout:
+        """See `SettingsService.dashboard_layout`."""
+        value = read_setting(self._home, "dashboard_layout").value
+        # The config schema allows only the layout names, so another value cannot come back.
+        for name in DASHBOARD_LAYOUTS:
+            if name == value:
+                return name
+        return DEFAULT_DASHBOARD_LAYOUT
+
+    def set_dashboard_layout(self, name: DashboardLayout) -> None:
+        """See `SettingsService.set_dashboard_layout`."""
+        set_setting(self._home, "dashboard_layout", name, Path.cwd())

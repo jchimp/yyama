@@ -15,7 +15,12 @@ from yyama.core.schemas import Install, ModelFile, Profile
 from yyama.files.records import ModelEntry
 from yyama.metrics.types import GpuSample, HardwareSample
 from yyama.tui.app import YyamaApp
-from yyama.tui.screens.dashboard import LARGE_LOG, DashboardScreen, StartProfileTask
+from yyama.tui.screens.dashboard import (
+    LARGE_LOG,
+    LAYOUT_CLASSES,
+    DashboardScreen,
+    StartProfileTask,
+)
 from yyama.tui.screens.dashboard_widgets import (
     ConnectionDialog,
     GpuGroup,
@@ -460,6 +465,173 @@ async def test_the_wide_layout_has_the_log_over_the_full_width_at_the_bottom(
         assert screen.query_one("#load").display
         assert not screen.query_one("#cpu").display
         assert not screen.query_one(".gpu-load").display
+
+
+async def test_the_classic_layout_hides_the_four_extra_cards(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui(size=(120, 40)) as (app, pilot):
+        screen = dashboard(app)
+        await wait_until(pilot, lambda: card(app, "card-gen").value_text == "42.0")
+        assert not any(screen.has_class(name) for name in LAYOUT_CLASSES.values())
+        shown = [item.id for item in screen.query(".card") if item.display]
+        assert shown == ["card-gen", "card-prompt", "card-watts", "card-temp"]
+
+
+async def test_the_log_layout_has_eight_cards_and_the_log_on_half_the_height(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    second = GpuSample(1, "NVIDIA RTX A4000", 10.0, 2 * GIB, 16 * GIB, 80.0, 50.0, {})
+    fakes.servers.hardware = HardwareSample(
+        1.0, 23.0, 13 * GIB, 32 * GIB, None, (*one_gpu().gpus, second)
+    )
+    fakes.settings.stored_layout = "log"
+    async with run_tui(size=(120, 40)) as (app, pilot):
+        screen = dashboard(app)
+        await wait_until(pilot, lambda: card(app, "card-gen").value_text == "42.0")
+        assert screen.has_class("-layout-log")
+        # Two rows of four cards, next to the servers.
+        cards = [item for item in screen.query(".card") if item.display]
+        assert len(cards) == 8
+        assert len({item.region.y for item in cards[:4]}) == 1
+        assert len({item.region.y for item in cards[4:]}) == 1
+        assert cards[4].region.y == cards[0].region.bottom
+        assert cards[0].region.x >= screen.query_one("#servers-panel").region.right
+        assert card(app, "card-cpu").value_text == "23%"
+        assert card(app, "card-ram").value_text == "41% 13.0/32.0 GiB"
+        # The busier GPU, and the memory of both GPUs together.
+        assert card(app, "card-gpu").value_text == "87%"
+        assert card(app, "card-vram").value_text == "50% 20.0/40.0 GiB"
+        assert str(card(app, "card-gpu").border_title) == "GPU load"
+        # No line charts. The log has the full width and half of the height (one row more or
+        # less when the height is odd).
+        assert not screen.query_one("#charts").display
+        body = screen.query_one("#dash").region
+        top = screen.query_one("#top").region
+        log = screen.query_one("#log-panel").region
+        assert log.width == body.width
+        assert log.bottom == body.bottom
+        assert abs(log.height - top.height) <= 1
+        assert screen.query_one("#servers-panel").region.height == top.height
+
+
+async def test_the_charts_layout_has_eight_cards_and_no_log_panel(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    fakes.settings.stored_layout = "charts"
+    async with run_tui(size=(120, 40)) as (app, pilot):
+        screen = dashboard(app)
+        await wait_until(pilot, lambda: card(app, "card-gen").value_text == "42.0")
+        assert screen.has_class("-layout-charts")
+        assert len([item for item in screen.query(".card") if item.display]) == 8
+        body = screen.query_one("#dash").region
+        top = screen.query_one("#top").region
+        charts = screen.query_one("#charts").region
+        assert not screen.query_one("#log-panel").display
+        assert charts.y == top.bottom
+        assert charts.bottom == body.bottom
+        # The cards have the RAM and the VRAM: the hardware panel shows the load chart only.
+        assert screen.query_one("#load").display
+        rows = list(screen.query("#hardware-panel .hw-row"))
+        assert len(rows) == 2
+        assert not any(row.display for row in rows)
+        # The Log key still shows the log, on the whole body, and Escape goes back.
+        await pilot.press("l")
+        await pilot.pause()
+        assert screen.has_class(LARGE_LOG)
+        assert screen.query_one("#log-panel").display
+        assert screen.query_one("#log-panel").region.height == body.height
+        assert screen.check_action("next_layout", ()) is False
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not screen.query_one("#log-panel").display
+
+
+async def test_the_layout_key_goes_to_the_next_layout_and_stores_it(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui(size=(120, 40)) as (app, pilot):
+        screen = dashboard(app)
+        await wait_until(pilot, lambda: table(app).keys[:1] == ["p:smol"])
+        await pilot.press("v")
+        assert screen.has_class("-layout-log")
+        await wait_until(pilot, lambda: fakes.settings.stored_layout == "log")
+        await pilot.press("v")
+        assert screen.has_class("-layout-charts")
+        assert not screen.has_class("-layout-log")
+        await wait_until(pilot, lambda: fakes.settings.stored_layout == "charts")
+        await pilot.press("v")
+        assert not any(screen.has_class(name) for name in LAYOUT_CLASSES.values())
+        await wait_until(pilot, lambda: fakes.settings.stored_layout == "classic")
+        # Three fast presses: the last choice is the one that is stored.
+        await pilot.press("v", "v", "v")
+        await wait_until(pilot, lambda: not screen._layout_saving)  # pyright: ignore[reportPrivateUsage]
+        assert fakes.settings.stored_layout == "classic"
+        assert notices(app) == []
+
+
+async def test_a_layout_that_cannot_be_stored_is_an_error(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui(size=(120, 40)) as (app, pilot):
+        await wait_until(pilot, lambda: table(app).keys[:1] == ["p:smol"])
+        fakes.settings.error = YyamaError("config.toml cannot be written.")
+        await pilot.press("v")
+        await wait_until(pilot, lambda: "config.toml cannot be written." in notices(app))
+        # The screen keeps the choice; only the file does not have it.
+        assert dashboard(app).has_class("-layout-log")
+
+
+async def test_a_narrow_screen_stacks_in_every_layout(run_tui: RunTui, fakes: FakeServices) -> None:
+    ready_machine(fakes)
+    fakes.settings.stored_layout = "charts"
+    async with run_tui(size=(80, 40)) as (app, pilot):
+        screen = dashboard(app)
+        await wait_until(pilot, lambda: card(app, "card-gen").value_text == "42.0")
+        assert screen.has_class("-narrow")
+        assert not any(screen.has_class(name) for name in LAYOUT_CLASSES.values())
+        assert len([item for item in screen.query(".card") if item.display]) == 4
+        assert screen.query_one("#log-panel").display
+        # The key stores the next layout and says why nothing changed.
+        await pilot.press("v")
+        await wait_until(pilot, lambda: fakes.settings.stored_layout == "classic")
+        assert any("Dashboard layout: classic." in text for text in notices(app))
+        # The layout applies when the screen becomes wide.
+        await pilot.press("v")
+        await pilot.resize_terminal(120, 40)
+        await pilot.pause()
+        assert screen.has_class("-layout-log")
+
+
+async def test_the_layout_of_the_settings_tab_applies_on_return(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui(size=(120, 40)) as (app, pilot):
+        screen = dashboard(app)
+        await wait_until(pilot, lambda: table(app).keys[:1] == ["p:smol"])
+        await pilot.press("3")
+        fakes.settings.stored_layout = "charts"
+        await pilot.press("1")
+        await wait_until(pilot, lambda: screen.has_class("-layout-charts"))
+
+
+async def test_the_card_titles_are_short_where_the_full_ones_do_not_fit(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    ready_machine(fakes)
+    async with run_tui(size=(100, 40)) as (app, pilot):
+        await wait_until(pilot, lambda: card(app, "card-gen").value_text == "42.0")
+        assert str(card(app, "card-watts").border_title) == "Watts"
+        assert str(card(app, "card-temp").border_title) == "Temp"
+        await pilot.resize_terminal(120, 40)
+        await pilot.pause()
+        assert str(card(app, "card-watts").border_title) == "GPU watts"
 
 
 async def test_the_narrow_layout_stacks_and_hides_the_log_first(

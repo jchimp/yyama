@@ -58,7 +58,8 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Release | Final `README.md`, version 0.1.0, changelog section, release script settings and docs | merged (#29) |
 | Change | The transfer bar shows a spinner and `Downloading <name>...` only; the full progress stays on its tab | merged (#30) |
 | Change | Details below the list on the llama.cpp, Profiles and Files tabs; the Hugging Face tab focuses the search field, and a letter typed in a list goes there | merged (#31) |
-| Docs | Records and docs for #30 and #31: PRD 5.3, README | open (#32) |
+| Docs | Records and docs for #30 and #31: PRD 5.3, README | merged (#32) |
+| Change | Two more Dashboard layouts for a wide screen, `log` and `charts`, with eight cards (adds CPU, RAM, GPU load, VRAM); the `v` key and the setting `dashboard_layout` | open (#33) |
 
 Open decisions for the author:
 

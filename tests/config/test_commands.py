@@ -37,6 +37,7 @@ class TestGet:
             f"installs_dir      {paths.home / 'bin'}  (default)",
             f"models_dir        {paths.home / 'models'}  (default)",
             "theme             dark  (default)",
+            "dashboard_layout  classic  (default)",
             "default_install   (not set)",
             "default_profile   (not set)",
             "port_range_start  8080  (default)",
@@ -55,7 +56,8 @@ class TestGet:
             "value": str(paths.home / "bin"),
             "is_default": True,
         }
-        assert rows[3] == {"key": "default_install", "value": None, "is_default": True}
+        assert rows[3] == {"key": "dashboard_layout", "value": "classic", "is_default": True}
+        assert rows[4] == {"key": "default_install", "value": None, "is_default": True}
         one = json.loads(cli("config", "get", "theme", "--json").stdout)
         assert one == {"key": "theme", "value": "dark", "is_default": True}
 
@@ -91,6 +93,34 @@ class TestTheme:
         assert result.exit_code == 1
         assert result.stderr == "Error: Unknown theme 'solarized'.\nUse one of: dark, light.\n"
         assert not paths.config_file.exists()
+
+
+class TestDashboardLayout:
+    def test_sets_shows_and_unsets(self, cli: Cli, paths: Paths) -> None:
+        result = cli("config", "set", "dashboard_layout", "log")
+        assert result.exit_code == 0
+        assert result.stdout == "dashboard_layout is now log.\n"
+        assert read_config_file(paths) == {"dashboard_layout": "log"}
+        assert cli("config", "get", "dashboard_layout").stdout == "log\n"
+
+        result = cli("config", "unset", "dashboard_layout")
+        assert result.stdout == "dashboard_layout is now classic (default).\n"
+        assert read_config_file(paths) == {}
+
+    def test_refuses_an_unknown_layout(self, cli: Cli, paths: Paths) -> None:
+        result = cli("config", "set", "dashboard_layout", "grid")
+        assert result.exit_code == 1
+        assert result.stderr == (
+            "Error: Unknown Dashboard layout 'grid'.\nUse one of: classic, log, charts.\n"
+        )
+        assert not paths.config_file.exists()
+
+    def test_refuses_an_unknown_layout_in_the_file(self, cli: Cli, paths: Paths) -> None:
+        paths.home.mkdir(parents=True, exist_ok=True)
+        paths.config_file.write_text("dashboard_layout = 'grid'\n", encoding="utf-8")
+        result = cli("config", "get")
+        assert result.exit_code == 1
+        assert "config.toml is not valid: dashboard_layout:" in result.stderr
 
 
 class TestFolders:

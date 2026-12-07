@@ -173,8 +173,9 @@ then Start. The Dashboard then shows the server and its charts.
 ### 4.7 Settings (`config ...`)
 
 - `config get [key]`, `config set <key> <value>`, `config unset <key>`.
-- Keys: `installs_dir`, `models_dir`, `theme`, `default_install`, `default_profile`,
-  `port_range_start`.
+- Keys: `installs_dir`, `models_dir`, `theme`, `dashboard_layout`, `default_install`,
+  `default_profile`, `port_range_start`.
+- `dashboard_layout` is `classic` (the default), `log` or `charts`; see section 5.2.
 - `config set installs_dir|models_dir` creates the folder and checks that it can write there.
   It refuses the data folder, a folder above it, and a folder that overlaps the other setting.
   It does not move files.
@@ -240,6 +241,21 @@ Built with Textual. `yyama tui`. Quit leaves the servers running.
   chart next to the hardware panel, which shows the CPU and GPU load as sparklines because a
   line chart has no room. Under 34 rows the log is hidden there; `l` shows it.
 - The log panel follows the log file of the selected server.
+- The drawing above is the layout `classic`. A screen of 100 columns or more has two more
+  layouts. The `v` key goes to the next one and stores it as the setting `dashboard_layout`;
+  the Settings tab and `config set dashboard_layout` change it too.
+  - `log`: no line charts. The top band has the servers and eight cards in two rows of four
+    (generation rate, prompt rate, CPU, RAM; GPU load, VRAM, GPU power, GPU temperature). The
+    log has the other half of the height. The checklist of a new machine is in the chart
+    panel, so this layout does not show it.
+  - `charts`: no log panel. The servers and the same eight cards, then the two line charts
+    with all the height that is left. The hardware panel shows the load chart only. `l` still
+    shows the log on the whole body.
+- With more than one GPU, the GPU load card shows the busiest GPU, and the VRAM card shows
+  the memory in use of all GPUs over the memory of all GPUs.
+- From 100 to 119 columns a card is too narrow for a title such as `GPU watts`: the titles
+  are then `Gen`, `Prompt`, `GPU`, `Watts` and `Temp`.
+- Under 100 columns the panels stack in the same way for every layout.
 
 ### 5.3 Behavior
 

@@ -191,6 +191,7 @@ class TestConfig:
             "installs_dir": None,
             "models_dir": None,
             "theme": None,
+            "dashboard_layout": None,
             "default_install": None,
             "default_profile": None,
             "port_range_start": 8080,

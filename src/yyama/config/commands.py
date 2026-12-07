@@ -68,7 +68,8 @@ def set_(
     value: Annotated[
         str,
         typer.Argument(
-            help="A folder (for example D:\\Models), a theme (dark or light), an install id, "
+            help="A folder (for example D:\\Models), a theme (dark or light), a Dashboard "
+            "layout (classic, log or charts), an install id, "
             "a profile name, or a port."
         ),
     ],

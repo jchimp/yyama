@@ -9,10 +9,13 @@ from yyama.config.keys import FOLDER_KEYS, SETTING_KEYS, FolderKey, SettingKey
 from yyama.core.errors import YyamaError
 from yyama.core.paths import Paths, get_paths
 from yyama.core.schemas import (
+    DASHBOARD_LAYOUTS,
+    DEFAULT_DASHBOARD_LAYOUT,
     DEFAULT_PORT_RANGE_START,
     DEFAULT_THEME,
     THEMES,
     Config,
+    DashboardLayout,
     ThemeName,
     check_name,
 )
@@ -90,6 +93,9 @@ def _setting_of(home: Path, config: Config, key: SettingKey) -> Setting:
         case "theme":
             theme = config.theme
             return Setting(key, theme or DEFAULT_THEME, theme is None)
+        case "dashboard_layout":
+            layout = config.dashboard_layout
+            return Setting(key, layout or DEFAULT_DASHBOARD_LAYOUT, layout is None)
         case "default_install":
             return Setting(key, config.default_install, config.default_install is None)
         case "default_profile":
@@ -215,6 +221,15 @@ def _parse_theme(text: str) -> ThemeName:
     raise YyamaError(f"Unknown theme '{text}'.", f"Use one of: {', '.join(THEMES)}.")
 
 
+def _parse_dashboard_layout(text: str) -> DashboardLayout:
+    for layout in DASHBOARD_LAYOUTS:
+        if text == layout:
+            return layout
+    raise YyamaError(
+        f"Unknown Dashboard layout '{text}'.", f"Use one of: {', '.join(DASHBOARD_LAYOUTS)}."
+    )
+
+
 def _parse_port(text: str) -> int:
     stripped = text.strip()
     port = int(stripped) if stripped.isascii() and stripped.isdigit() else 0
@@ -243,6 +258,7 @@ def set_setting(home: Path, key: SettingKey, value: str, cwd: Path) -> SettingCh
       folder is created, and a test file is written. The data folder, a folder above it, and
       a folder that overlaps the other folder setting are refused. No file is moved.
     - `theme`: `dark` or `light`.
+    - `dashboard_layout`: `classic`, `log` or `charts`.
     - `default_install`: the id of an install that exists.
     - `default_profile`: the name of a profile that exists.
     - `port_range_start`: a port number.
@@ -266,6 +282,8 @@ def set_setting(home: Path, key: SettingKey, value: str, cwd: Path) -> SettingCh
     match key:
         case "theme":
             stored = _parse_theme(value)
+        case "dashboard_layout":
+            stored = _parse_dashboard_layout(value)
         case "default_install":
             stored = check_name(value, "install id")
             _check_install_exists(paths, value)

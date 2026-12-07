@@ -67,6 +67,8 @@ async def test_the_settings_load_with_the_default_marks(
         assert field(app, "models_dir").value == "D:/models"
         assert text_of(app, "#status-models_dir") == ""
         assert choice(app, "theme").value == "dark"
+        assert choice(app, "dashboard_layout").value == "classic"
+        assert text_of(app, "#status-dashboard_layout") == "(default)"
         assert choice(app, "default_install").value == "b12774-cuda"
         assert choice(app, "default_profile").value == NOT_SET
         assert field(app, "port_range_start").value == "8080"
@@ -79,7 +81,9 @@ async def test_the_settings_load_with_the_default_marks(
         for button in app.screen.query(KeyButton):
             assert button.region.right <= size[0]
         # Loading is not a change: nothing was saved by the first read.
-        assert [name for name, _ in fakes.settings.calls if name != "snapshot"] == []
+        # (`dashboard_layout` is the read of the Dashboard, the first tab.)
+        reads = ("snapshot", "dashboard_layout")
+        assert [name for name, _ in fakes.settings.calls if name not in reads] == []
 
 
 async def test_the_choices_list_the_existing_installs_and_profiles(
@@ -315,3 +319,18 @@ async def test_a_read_error_is_shown(
         shown = capture_notices(app, monkeypatch)
         await pilot.press("6")
         await wait_until(pilot, lambda: has(shown, "error", "config.toml is not valid."))
+
+
+async def test_the_dashboard_layout_is_stored_and_the_dashboard_uses_it(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    async with run_tui() as (app, pilot):
+        await open_tab(pilot, app)
+        choice(app, "dashboard_layout").value = "charts"
+        await wait_until(
+            pilot, lambda: ("set", ("dashboard_layout", "charts")) in fakes.settings.calls
+        )
+        await wait_until(pilot, lambda: text_of(app, "#status-dashboard_layout") == "")
+        assert not app.screen.query_one("#unset-dashboard_layout", Button).disabled
+        await pilot.press("escape", "1")
+        await wait_until(pilot, lambda: app.screen.has_class("-layout-charts"))
