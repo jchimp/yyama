@@ -97,7 +97,8 @@ On a new machine the Dashboard lists what is missing and names the tab for each 
    second, CPU, RAM, VRAM, GPU load and GPU temperature.
 
 Every action has a key and a button for the mouse. `?` shows the keys of the current screen.
-Quit leaves the servers running.
+Quit leaves the servers running. On the Hugging Face tab the cursor starts in the search
+field: press `Esc` to leave it, so that `q` and the tab keys work again.
 
 ## Profiles
 

@@ -244,10 +244,15 @@ Built with Textual. `yyama tui`. Quit leaves the servers running.
 ### 5.3 Behavior
 
 - Tabs change with the keys `1` to `6`, `]` and `[`, and a mouse click. The Tab key moves
-  the focus between fields, as in every Textual application.
+  the focus between fields, as in every Textual application. While a text field has the
+  focus, these keys type into it; `Esc` leaves the field.
+- The Hugging Face tab puts the cursor in its search field when it opens. A letter typed in
+  one of its lists goes to the search field as the start of a new search.
+- A tab with a list puts the details of the selected row below the list, at the full width.
 - Every action has a key and a button that the mouse can click. `?` shows the keys of the
   current screen. The command palette of Textual lists all actions.
-- A download continues when the user changes tabs. Its progress is visible from every tab.
+- A download continues when the user changes tabs. Every tab shows that it runs, with a
+  spinner and its name. Its own tab shows the progress.
 - Themes `dark` (default) and `light`. A change in Settings applies at once.
 - Color is never the only sign of a state: running, stopped and external also differ by
   symbol and by text.
