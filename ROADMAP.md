@@ -60,6 +60,8 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Change | Details below the list on the llama.cpp, Profiles and Files tabs; the Hugging Face tab focuses the search field, and a letter typed in a list goes there | merged (#31) |
 | Docs | Records and docs for #30 and #31: PRD 5.3, README | merged (#32) |
 | Change | Two more Dashboard layouts for a wide screen, `log` and `charts`, with eight cards (adds CPU, RAM, GPU load, VRAM); the `v` key and the setting `dashboard_layout` | open (#33) |
+| Feature | Move the files of the records to a new installs or models folder: `config set <folder key> <folder> --move`, with merge, `--dry-run` and `--yes` | open (#34) |
+| Feature | The same move from the Settings tab: a question after a folder change, the move as a transfer with progress and cancel | todo |
 
 Open decisions for the author:
 

@@ -178,7 +178,24 @@ then Start. The Dashboard then shows the server and its charts.
 - `dashboard_layout` is `classic` (the default), `log` or `charts`; see section 5.2.
 - `config set installs_dir|models_dir` creates the folder and checks that it can write there.
   It refuses the data folder, a folder above it, and a folder that overlaps the other setting.
-  It does not move files.
+  It does not move files, unless `--move` is given.
+- `config set installs_dir|models_dir <folder> --move` and `config unset ... --move` move the
+  files of the records to the new folder, then change the setting. `--dry-run` shows the
+  effect and `--yes` skips the question.
+  - Only the files of the records move: each GGUF file with all its parts, and the folder of
+    each install. Other files in the old folder stay.
+  - The order is: copy each file and check its size, write the setting, delete the
+    originals. Until the setting is written, the old folder is complete, so a failure or a
+    cancel (Ctrl+C) leaves a system that works. Files that were copied already stay in the
+    new folder, and the next run does not copy them again.
+  - On the same drive a file is renamed, not copied. A failure renames the files back.
+  - Merge: a file that is in the new folder already with the same size is not copied, and
+    its original is deleted. A file that is there with another size is a conflict: the move
+    is refused before it copies anything, and nothing is overwritten.
+  - The move is refused while a running server of `yyama` uses one of the files, and when
+    the drive of the new folder has too little free space.
+  - Records hold paths relative to the folder, and profiles name an alias. So no record and
+    no profile changes.
 
 ### 4.8 Rules for all commands
 
@@ -375,8 +392,11 @@ core ── installer ──┐
      ── config
 ```
 
-One exception: `files`, `installer` and `profiles` import `server/liveness.py`, to know
-which servers really run. That module imports only `core`, so there is no import loop.
+One exception: `files`, `installer`, `profiles` and `config` import `server/liveness.py`, to
+know which servers really run. That module imports only `core`, so there is no import loop.
+
+`config/move.py` (the move of the files to a new folder) also imports `files`, for the parts
+of a model and the text of a size. No feature imports `config/move.py`.
 
 ### 6.6 Tests
 

@@ -28,6 +28,12 @@ Rules for this file (release scripts read it, so keep the structure exact):
   `l` still shows the log. Press `v` on the Dashboard to go to the next layout. The choice is
   stored as the setting `dashboard_layout`, which the Settings tab and
   `config set dashboard_layout classic|log|charts` also change. (#33)
+- `config set models_dir <folder> --move` and `config set installs_dir <folder> --move` move
+  the GGUF files or the llama.cpp installs to the new folder and then use it.
+  `config unset ... --move` moves them back to the default folder. A file that is in the new
+  folder already with the same size is not copied again; a file with another size stops the
+  move before anything is copied. `--dry-run` shows what would move. The move is refused
+  while a running server uses one of the files. (#34)
 
 ### Changed
 
