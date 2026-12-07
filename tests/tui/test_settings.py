@@ -1,3 +1,7 @@
+import threading
+import time
+from pathlib import Path
+
 import pytest
 from textual.pilot import Pilot
 from textual.widgets import Button, Input, Static
@@ -5,13 +9,18 @@ from textual.widgets import Button, Input, Static
 from tests.tui.conftest import RunTui, wait_until
 from tests.tui.fakes import FakeServices
 from tests.tui.test_llama_cpp import Notices, capture_notices, make_install, make_release
+from yyama.config.move import MoveItem, MovePlan
 from yyama.core.errors import YyamaError
 from yyama.installer.install import InstallResult
 from yyama.tui.app import YyamaApp
+from yyama.tui.screens.dashboard import DashboardScreen
 from yyama.tui.screens.settings import NOT_SET, ChoiceSelect, SettingsScreen
+from yyama.tui.screens.settings_move import MoveDialog
 from yyama.tui.services.installs import InstallRequest
-from yyama.tui.transfers import TransferJob
+from yyama.tui.services.settings import MoveOffer
+from yyama.tui.transfers import TransferContext, TransferJob, TransferKind
 from yyama.tui.widgets.action_bar import KeyButton
+from yyama.tui.widgets.transfer_bar import transfer_message
 
 
 def text_of(app: YyamaApp, selector: str) -> str:
@@ -334,3 +343,178 @@ async def test_the_dashboard_layout_is_stored_and_the_dashboard_uses_it(
         assert not app.screen.query_one("#unset-dashboard_layout", Button).disabled
         await pilot.press("escape", "1")
         await wait_until(pilot, lambda: app.screen.has_class("-layout-charts"))
+
+
+# --- Move of the files to a new folder -------------------------------------------------------
+
+
+def make_offer(problem: YyamaError | None = None) -> MoveOffer:
+    item = MoveItem("a.gguf", Path("old/a.gguf"), Path("new/a.gguf"), 9, "move")
+    plan = MovePlan("models_dir", Path("old"), Path("new"), False, (item,), 0, 0, False, ())
+    return MoveOffer(plan, ("Move 1 GGUF files (9 B) from old to new.",), problem)
+
+
+def called(fakes: FakeServices, name: str) -> list[object]:
+    return [argument for call, argument in fakes.settings.calls if call == name]
+
+
+async def open_move_dialog(
+    pilot: Pilot[None], app: YyamaApp, key: str = "models_dir", value: str = "F:/models"
+) -> MoveDialog:
+    await type_and_save(pilot, app, key, value)
+    await wait_until(pilot, lambda: isinstance(app.screen, MoveDialog))
+    dialog = app.screen
+    assert isinstance(dialog, MoveDialog)
+    return dialog
+
+
+async def test_a_folder_change_asks_and_move_moves_the_files(
+    run_tui: RunTui, fakes: FakeServices, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fakes.settings.move_offer = make_offer()
+    async with run_tui() as (app, pilot):
+        screen = await open_tab(pilot, app)
+        shown = capture_notices(app, monkeypatch)
+        dialog = await open_move_dialog(pilot, app)
+        assert "Move 1 GGUF files (9 B)" in str(dialog.query_one("#move-lines", Static).render())
+        # Enter must not start a move of many GB: the focus is on Cancel.
+        assert dialog.focused is dialog.query_one("#cancel", Button)
+        await pilot.press("m")
+        await wait_until(pilot, lambda: has(shown, "information", "3 files moved to F:/models."))
+        assert called(fakes, "move") == [("models_dir", "F:/models")]
+        assert called(fakes, "set") == []
+        assert app.screen is screen
+        await wait_until(pilot, lambda: "3 files moved to F:/models." in text_of(app, "#status"))
+        await wait_until(pilot, lambda: text_of(app, "#status-models_dir") == "")
+        assert field(app, "models_dir").value == "F:/models"
+        assert not app.transfers.busy
+
+
+async def test_set_the_folder_only_moves_nothing(run_tui: RunTui, fakes: FakeServices) -> None:
+    fakes.settings.move_offer = make_offer()
+    async with run_tui() as (app, pilot):
+        await open_tab(pilot, app)
+        await open_move_dialog(pilot, app)
+        await pilot.press("s")
+        await wait_until(pilot, lambda: called(fakes, "set") == [("models_dir", "F:/models")])
+        await wait_until(pilot, lambda: "No files were moved" in text_of(app, "#status"))
+        assert called(fakes, "move") == []
+
+
+async def test_cancel_of_the_question_changes_nothing(run_tui: RunTui, fakes: FakeServices) -> None:
+    fakes.settings.move_offer = make_offer()
+    async with run_tui() as (app, pilot):
+        screen = await open_tab(pilot, app)
+        await open_move_dialog(pilot, app)
+        await pilot.press("escape")
+        await wait_until(pilot, lambda: app.screen is screen)
+        await pilot.pause()
+        assert called(fakes, "set") == []
+        assert called(fakes, "move") == []
+        # The typed text stays, so the user can try again.
+        assert field(app, "models_dir").value == "F:/models"
+        assert fakes.settings.values == {}
+
+
+async def test_a_move_that_cannot_be_done_has_no_move_button(
+    run_tui: RunTui, fakes: FakeServices
+) -> None:
+    problem = YyamaError("Running servers use files of the old folder: 'fast' (PID 42).")
+    fakes.settings.move_offer = make_offer(problem)
+    async with run_tui() as (app, pilot):
+        await open_tab(pilot, app)
+        dialog = await open_move_dialog(pilot, app)
+        text = str(dialog.query_one("#move-problem", Static).render())
+        assert text.startswith("Cannot move: Running servers use files")
+        assert not dialog.query("#move")
+        await pilot.press("m")
+        await pilot.pause()
+        assert app.screen is dialog
+        assert called(fakes, "move") == []
+
+
+async def test_unset_of_a_folder_asks_too(run_tui: RunTui, fakes: FakeServices) -> None:
+    fakes.settings.values = {"models_dir": "F:/models"}
+    fakes.settings.move_offer = make_offer()
+    async with run_tui() as (app, pilot):
+        await open_tab(pilot, app)
+        field(app, "models_dir").focus()
+        await pilot.pause()
+        await pilot.press("ctrl+r")
+        await wait_until(pilot, lambda: isinstance(app.screen, MoveDialog))
+        await pilot.press("m")
+        await wait_until(pilot, lambda: called(fakes, "move") == [("models_dir", None)])
+        await wait_until(pilot, lambda: field(app, "models_dir").value == "home/models")
+        assert called(fakes, "unset") == []
+
+
+async def test_a_move_that_fails_is_shown_and_the_setting_stays(
+    run_tui: RunTui, fakes: FakeServices, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fakes.settings.move_offer = make_offer()
+    fakes.settings.move_error = YyamaError(
+        "Cannot move old/a.gguf to new/a.gguf: No space left.", "The setting was not changed."
+    )
+    async with run_tui() as (app, pilot):
+        await open_tab(pilot, app)
+        shown = capture_notices(app, monkeypatch)
+        await open_move_dialog(pilot, app)
+        await pilot.press("m")
+        await wait_until(pilot, lambda: has(shown, "error", "Move of the models folder failed"))
+        await wait_until(
+            pilot, lambda: "Error: Move of the models folder: failed." in text_of(app, "#status")
+        )
+        assert "The setting was not changed." in text_of(app, "#status")
+        assert fakes.settings.values == {}
+
+
+def waiting_job(kind: TransferKind, release: threading.Event) -> TransferJob[None]:
+    def run(context: TransferContext) -> None:
+        while not release.is_set() and not context.cancel.is_set():
+            time.sleep(0.005)
+
+    return TransferJob(
+        kind=kind,
+        label="x",
+        title=f"A {kind}",
+        run=run,
+        describe_success=lambda result: "done",
+        cancel_note="",
+    )
+
+
+async def test_a_move_runs_alone(run_tui: RunTui, fakes: FakeServices) -> None:
+    release = threading.Event()
+    async with run_tui() as (app, pilot):
+        try:
+            app.transfers.start(waiting_job("move", release))
+            with pytest.raises(YyamaError, match="A move runs now, so no download can start"):
+                app.transfers.start(waiting_job("pull", release))
+            # The bar says what runs, and Ctrl+X cancels it.
+            assert transfer_message(app.transfers.all_active()[0]) == "Moving x..."
+            await pilot.press("ctrl+x")
+            await wait_until(pilot, lambda: not app.transfers.busy)
+            app.transfers.start(waiting_job("install", release))
+            with pytest.raises(YyamaError, match="A download runs, so the files cannot move"):
+                app.transfers.start(waiting_job("move", release))
+        finally:
+            release.set()
+        await wait_until(pilot, lambda: not app.transfers.busy)
+
+
+async def test_no_server_starts_while_the_files_move(
+    run_tui: RunTui, fakes: FakeServices, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    release = threading.Event()
+    async with run_tui() as (app, pilot):
+        shown = capture_notices(app, monkeypatch)
+        screen = app.screen
+        assert isinstance(screen, DashboardScreen)
+        try:
+            app.transfers.start(waiting_job("move", release))
+            screen.begin_start("fast")
+            assert has(shown, "error", "The files are being moved to a new folder.")
+            assert all(name != "start" for name, _ in fakes.servers.calls)
+        finally:
+            release.set()
+        await wait_until(pilot, lambda: not app.transfers.busy)

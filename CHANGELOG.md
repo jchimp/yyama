@@ -34,6 +34,10 @@ Rules for this file (release scripts read it, so keep the structure exact):
   folder already with the same size is not copied again; a file with another size stops the
   move before anything is copied. `--dry-run` shows what would move. The move is refused
   while a running server uses one of the files. (#34)
+- The Settings tab asks after a change of the installs folder or the models folder, when the
+  old folder has files: Move, Set the folder only, or Cancel. A move shows in the bar above
+  the footer on every tab, and `Ctrl+X` cancels it; the setting then stays as it was. No
+  download and no server start is possible while a move runs. (#35)
 
 ### Changed
 

@@ -5,7 +5,8 @@ from pathlib import Path
 from yyama.config.settings import Setting, SettingChange, SettingKey
 from yyama.core.errors import YyamaError
 from yyama.core.schemas import DASHBOARD_LAYOUTS, DashboardLayout, ThemeName
-from yyama.tui.services.settings import SettingsSnapshot
+from yyama.tui.services.settings import MoveOffer, MoveResult, SettingsSnapshot
+from yyama.tui.transfers import TransferContext
 
 DEFAULTS: dict[SettingKey, str | None] = {
     "installs_dir": "home/bin",
@@ -39,6 +40,10 @@ class FakeSettings:
         self.changes: dict[SettingKey, tuple[int, int]] = {}
         self.calls: list[tuple[str, object]] = []
         self.error: YyamaError | None = None
+        self.move_offer: MoveOffer | None = None
+        """What `plan_move` returns for a folder setting. None: nothing to move."""
+        self.move_error: YyamaError | None = None
+        """What `move` raises."""
 
     def _check(self, name: str, argument: object = None) -> None:
         self.calls.append((name, argument))
@@ -100,3 +105,18 @@ class FakeSettings:
         self._check("set_dashboard_layout", name)
         self.stored_layout = name
         self.values["dashboard_layout"] = name
+
+    def plan_move(self, key: SettingKey, value: str | None) -> MoveOffer | None:
+        self._check("plan_move", (key, value))
+        return self.move_offer if key in ("installs_dir", "models_dir") else None
+
+    def move(self, key: SettingKey, value: str | None, context: TransferContext) -> MoveResult:
+        self._check("move", (key, value))
+        context.check_cancel()
+        if self.move_error is not None:
+            raise self.move_error
+        if value is None:
+            self.values.pop(key, None)
+        else:
+            self.values[key] = value
+        return MoveResult(SettingChange(self._setting(key)), 3, 9, 0, ())

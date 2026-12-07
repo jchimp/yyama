@@ -196,6 +196,12 @@ then Start. The Dashboard then shows the server and its charts.
     the drive of the new folder has too little free space.
   - Records hold paths relative to the folder, and profiles name an alias. So no record and
     no profile changes.
+- The Settings tab does the same move. After a change (or an Unset) of a folder, when the old
+  folder has files of the records, it asks: Move, Set the folder only, or Cancel. When the
+  move cannot be done, the question says why and has no Move. The move runs as a transfer:
+  the bar above the footer shows it on every tab, and `Ctrl+X` cancels it. While it runs, no
+  pull and no install can start, no server can be started from the TUI, and a move does not
+  start while a download runs.
 
 ### 4.8 Rules for all commands
 
@@ -219,7 +225,7 @@ Built with Textual. `yyama tui`. Quit leaves the servers running.
 | Files | Local GGUF files: show, rename, remove |
 | Profiles | List; form to create and edit; set default; start |
 | llama.cpp | Installs: install a release, set default, remove |
-| Settings | Folders, theme |
+| Settings | Folders (with a move of the files), theme, Dashboard layout |
 
 ### 5.2 Dashboard layout
 

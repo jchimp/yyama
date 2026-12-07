@@ -835,6 +835,16 @@ class DashboardScreen(YyamaScreen):
         if name in self._pending:
             show_info(self, f"'{name}' is starting already.")
             return
+        if self.transfers.active("move") is not None:
+            # A server that starts now would open files that are being moved away.
+            show_error(
+                self,
+                YyamaError(
+                    "The files are being moved to a new folder.",
+                    "Start the server when the move has ended.",
+                ),
+            )
+            return
         cancel = threading.Event()
         self._pending[name] = time.monotonic()
         self._start_cancels[name] = cancel

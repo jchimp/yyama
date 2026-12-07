@@ -1,4 +1,4 @@
-"""Long downloads that live longer than a screen: model pulls and llama.cpp installs.
+"""Long work that lives longer than a screen: model pulls, llama.cpp installs, folder moves.
 
 The app owns one `TransferManager`. A screen starts a transfer with a `TransferJob`; the job
 runs in a worker thread, so the interface never blocks. The state is here and not in the
@@ -10,7 +10,9 @@ interface thread publishes the state four times per second (`changed`), so hundr
 chunks per second do not redraw the screen hundreds of times. The end of a transfer is
 published at once (`finished`).
 
-One transfer of each kind runs at a time, as in the reference application.
+One transfer of each kind runs at a time, as in the reference application. A move of the
+files to a new folder runs alone: a download has its target path from its start, so it must
+not run while the folder changes.
 """
 
 import asyncio
@@ -28,8 +30,8 @@ from yyama.core.errors import YyamaError
 from yyama.files.display import format_size
 from yyama.tui.widgets.notice import show_error, show_info
 
-type TransferKind = Literal["pull", "install"]
-TRANSFER_KINDS: tuple[TransferKind, ...] = ("pull", "install")
+type TransferKind = Literal["pull", "install", "move"]
+TRANSFER_KINDS: tuple[TransferKind, ...] = ("pull", "install", "move")
 
 type OutcomeStatus = Literal["done", "failed", "cancelled"]
 
@@ -41,7 +43,7 @@ SPEED_WINDOW_SECONDS = 5.0
 
 _MIN_SPEED_SPAN = 0.5
 
-_VERBS: dict[TransferKind, str] = {"pull": "Pull", "install": "Install"}
+_VERBS: dict[TransferKind, str] = {"pull": "Pull", "install": "Install", "move": "Move"}
 
 
 @dataclass(frozen=True)
@@ -128,7 +130,7 @@ class TransferJob[R]:
     """One request for a transfer. The texts are here, so the manager knows no feature.
 
     Attributes:
-        kind: `pull` or `install`.
+        kind: `pull`, `install` or `move`.
         label: Short name for the transfer bar, for example the alias of the model.
         title: What runs, as the start of a sentence: "Pull of 'smol'".
         run: The work. It runs in a worker thread, reports through the context, and stops
@@ -253,7 +255,7 @@ def _speed(samples: deque[tuple[float, int]]) -> float | None:
 
 
 class TransferManager:
-    """Runs the pulls and installs of the app, one of each kind at a time.
+    """Runs the pulls, installs and folder moves of the app, one of each kind at a time.
 
     Subscribe to `changed` to redraw progress, and to `finished` to read a list again after a
     transfer. Both are published on the interface thread.
@@ -285,8 +287,20 @@ class TransferManager:
             job: The job.
 
         Raises:
-            YyamaError: A transfer of the same kind runs now.
+            YyamaError: A transfer of the same kind runs now, a move runs, or the job is a
+                move and another transfer runs.
         """
+        moving = self._runs.get("move")
+        if moving is not None and job.kind != "move":
+            raise YyamaError(
+                f"{moving.active.title} runs now, so no download can start.",
+                "Wait until it has ended, or cancel it with Ctrl+X.",
+            )
+        if job.kind == "move" and self._runs and moving is None:
+            raise YyamaError(
+                "A download runs, so the files cannot move now.",
+                "Wait until it has ended, or cancel it with Ctrl+X.",
+            )
         current = self._runs.get(job.kind)
         if current is not None:
             raise YyamaError(

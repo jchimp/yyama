@@ -147,7 +147,7 @@ Strict pyright does not accept `self.app.<x>`, because Textual types it `App[Unk
   or `None` for Escape. `validate` returns a problem as one sentence, or `None`.
 - Ask "in use" first (the `plan_...` service function), then ask the question, then delete.
 
-## Transfers (pulls and installs)
+## Transfers (pulls, installs, folder moves)
 
 A download must not belong to a screen. Start it on the transfer manager:
 
@@ -167,6 +167,9 @@ except YyamaError as error:
 ```
 
 - One pull and one install can run at the same time; a second of the same kind is refused.
+- The third kind, `move` (the Settings tab moves the files of the records to a new folder),
+  runs alone: `start` refuses a pull or an install while a move runs, and a move while a
+  download runs.
 - The transfer bar shows it on every tab as a spinner and a short message
   (`Downloading smol...`). Show the full progress on your own tab (`describe_transfer`,
   `progress_bar_text`). `Ctrl+X` cancels, also while a text field has the focus: then it does

@@ -19,8 +19,18 @@ from textual.widgets import Button, Input, Select, Static
 
 from yyama.core.errors import YyamaError
 from yyama.core.schemas import DASHBOARD_LAYOUTS, THEMES
+from yyama.tui.app_access import app_of
 from yyama.tui.screens.base import YyamaScreen
-from yyama.tui.services.settings import Setting, SettingChange, SettingKey, SettingsSnapshot
+from yyama.tui.screens.settings_move import MoveAnswer, MoveDialog
+from yyama.tui.services.settings import (
+    MoveOffer,
+    MoveResult,
+    Setting,
+    SettingChange,
+    SettingKey,
+    SettingsSnapshot,
+)
+from yyama.tui.transfers import TransferJob, TransferOutcome
 from yyama.tui.widgets.action_bar import ActionBar
 from yyama.tui.widgets.controls import GlyphSelect
 from yyama.tui.widgets.glyphs import glyphs_for
@@ -98,8 +108,9 @@ ROWS: tuple[_Row, ...] = (
 )
 
 _FOLDER_NOTE = (
-    "A folder change moves nothing. Copy the files yourself, with the same subfolders, and "
-    "the records find them again. A running download blocks a change."
+    "When the old folder has files of the records, a folder change asks: move them, or set "
+    "the folder only. A move copies, then sets the folder, then deletes the originals. A "
+    "running download blocks a change."
 )
 
 _RECORD_KIND = {"installs_dir": "install", "models_dir": "model"}
@@ -129,7 +140,12 @@ class SettingsScreen(YyamaScreen):
         "to save it; the rules of `yyama config set` apply, and a refusal says why. A choice "
         "is saved when you change it, and the theme applies at once. Unset (Ctrl+R, or the "
         "button of the row) returns the focused setting to its default. Tab moves to the next "
-        "field. A folder change moves no files, and is refused while a download runs."
+        "field. A folder change asks whether to move the files of the records to the new "
+        "folder: Move (with progress in the bar above the footer; Ctrl+X cancels, and the "
+        "setting then stays), Set the folder only (no file moves), or Cancel. A file that is "
+        "in the new folder already with the same size is not copied again; a file with "
+        "another size, a running server that uses a file, or too little space stops the "
+        "move before it starts. A folder change is refused while a download runs."
     )
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("ctrl+s", "save", "Save"),
@@ -216,6 +232,7 @@ class SettingsScreen(YyamaScreen):
             ("#installation-panel", "This installation"),
         ):
             self.query_one(panel).border_title = title
+        self.transfers.finished.subscribe(self, self._on_transfer_finished)
         # The first read is in `on_screen_resume`, which runs when the tab is first shown.
 
     def on_screen_resume(self) -> None:
@@ -454,24 +471,104 @@ class SettingsScreen(YyamaScreen):
             hint = "Use Unset to return to the default."
             self._refused(row, YyamaError(f"Type a value for '{row.label}'.", hint))
             return
+        if row.kind == "folder":
+            self._offer_move(row, value)
+            return
+        self._store(row, value)
+
+    def _unset(self, row: _Row) -> None:
+        if self._refuse_during_transfer(row):
+            return
+        if row.kind == "folder":
+            self._offer_move(row, None)
+            return
+        self._store(row, None)
+
+    def _store(self, row: _Row, value: str | None) -> None:
+        """Write a setting; None returns it to its default. No file moves."""
         settings = self.services.settings
+
+        def work() -> SettingChange:
+            return settings.unset(row.key) if value is None else settings.set(row.key, value)
+
         self.run_blocking(
-            lambda: settings.set(row.key, value),
+            work,
             lambda change: self._saved(row, change),
             on_error=lambda error: self._refused(row, error),
             group=f"save-{row.key}",
         )
 
-    def _unset(self, row: _Row) -> None:
-        if self._refuse_during_transfer(row):
-            return
+    # -- move of the files to a new folder ----------------------------------------------------
+
+    def _offer_move(self, row: _Row, value: str | None) -> None:
+        """Ask what to do with the files of the old folder, when it has files of the records."""
         settings = self.services.settings
+
+        def offered(offer: MoveOffer | None) -> None:
+            if offer is None:
+                self._store(row, value)
+                return
+
+            def answered(answer: MoveAnswer | None) -> None:
+                if answer == "move":
+                    self._start_move(row, value)
+                elif answer == "set":
+                    self._store(row, value)
+
+            app_of(self).push_screen(MoveDialog(offer), answered)
+
         self.run_blocking(
-            lambda: settings.unset(row.key),
-            lambda change: self._saved(row, change),
+            lambda: settings.plan_move(row.key, value),
+            offered,
             on_error=lambda error: self._refused(row, error),
             group=f"save-{row.key}",
         )
+
+    def _start_move(self, row: _Row, value: str | None) -> None:
+        settings = self.services.settings
+        name = row.label.lower()
+
+        def describe(result: MoveResult) -> str:
+            text = f"{result.moved} files moved to {result.change.setting.value}."
+            if result.not_deleted:
+                text += (
+                    f" {len(result.not_deleted)} original files could not be deleted; "
+                    "delete them yourself."
+                )
+            return text
+
+        job = TransferJob(
+            kind="move",
+            label=f"the files of the {name}",
+            title=f"Move of the {name}",
+            run=lambda context: settings.move(row.key, value, context),
+            describe_success=describe,
+            cancel_note=(
+                "The setting was not changed, and the original files are complete. Files "
+                "that were copied already stay in the new folder; a new move continues there."
+            ),
+        )
+        try:
+            self.transfers.start(job)
+        except YyamaError as error:
+            self._refused(row, error)
+            return
+        self._say("ok", f"The move of the {name} runs. Ctrl+X cancels it.", word="Started")
+
+    def _on_transfer_finished(self, outcome: TransferOutcome) -> None:
+        if outcome.kind != "move":
+            return
+        if outcome.status == "done":
+            # The fields show the folder of the file, not the text that was typed.
+            for row in ROWS:
+                if row.kind == "folder":
+                    self._dirty.discard(row.key)
+                    self._shown.pop(row.key, None)
+            self._say("ok", outcome.message)
+        else:
+            hint = "" if outcome.hint is None else f" {outcome.hint}"
+            self._say("problem", f"{outcome.title}: {outcome.status}. {outcome.message}{hint}")
+        self.load()
 
     async def _apply_theme(self, row: _Row, name: str) -> None:
         # The app applies the theme at once and stores it. The row follows without a read.
@@ -518,9 +615,16 @@ class SettingsScreen(YyamaScreen):
         if row.kind in ("theme", "layout", "choice"):
             self._show_row(row)
 
-    def _say(self, kind: Literal["ok", "problem"], text: str, warning: str | None = None) -> None:
+    def _say(
+        self,
+        kind: Literal["ok", "problem"],
+        text: str,
+        warning: str | None = None,
+        *,
+        word: str | None = None,
+    ) -> None:
         glyphs = glyphs_for(self)
-        word = "Saved" if kind == "ok" else "Error"
+        word = word or ("Saved" if kind == "ok" else "Error")
         symbol = glyphs.ok if kind == "ok" else glyphs.problem
         lines = [f"{symbol} {word}: {text}"]
         if warning is not None:

@@ -38,7 +38,8 @@ def transfer_message(active: ActiveTransfer) -> str:
     Args:
         active: The transfer.
     """
-    verb = "Cancelling" if active.cancelling else "Downloading"
+    working = "Moving" if active.kind == "move" else "Downloading"
+    verb = "Cancelling" if active.cancelling else working
     return f"{verb} {active.label}..."
 
 

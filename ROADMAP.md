@@ -61,7 +61,7 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Docs | Records and docs for #30 and #31: PRD 5.3, README | merged (#32) |
 | Change | Two more Dashboard layouts for a wide screen, `log` and `charts`, with eight cards (adds CPU, RAM, GPU load, VRAM); the `v` key and the setting `dashboard_layout` | open (#33) |
 | Feature | Move the files of the records to a new installs or models folder: `config set <folder key> <folder> --move`, with merge, `--dry-run` and `--yes` | open (#34) |
-| Feature | The same move from the Settings tab: a question after a folder change, the move as a transfer with progress and cancel | todo |
+| Feature | The same move from the Settings tab: a question after a folder change (Move, Set the folder only, Cancel), the move as a transfer that runs alone, `Ctrl+X` cancels | open (#35) |
 
 Open decisions for the author:
 
