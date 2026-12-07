@@ -86,8 +86,11 @@ Declare every action as a `Binding` with a description in `BINDINGS` of the scre
   (`test_every_rule_of_a_screen_css_file_starts_with_its_screen`) fails when a rule does not.
 - Use theme variables only (`$primary`, `$accent`, `$success`, `$warning`, `$error`,
   `$text-muted`, `$panel`, `$surface`). Do not write a color in Python or in CSS.
-- Under 100 columns the screen has the class `-narrow`; from 100 columns, `-wide`. Stack the
-  panels with `FilesScreen.-narrow #panels { layout: vertical; }`.
+- A tab with a list and the details of its selected row puts the details below the list, at the
+  full width, with a fixed height (llama.cpp, Profiles, Files). The list gets the rest.
+- Under 100 columns the screen has the class `-narrow`; from 100 columns, `-wide`. Use them
+  when a layout must change with the width, for example
+  `HuggingFaceScreen.-narrow #files-panel { display: none; }`.
 - Make the screen usable at 80 x 24.
 - Color is never the only sign of a state. Add a word and a symbol from `glyphs_for(self)`
   (`running`, `stopped`, `external`, `ok`, `problem`).

@@ -8,14 +8,14 @@ from rich.text import Text
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
+from textual.containers import Grid, Vertical, VerticalScroll
 from textual.widgets import DataTable, Static
 
 from yyama.core.errors import YyamaError
 from yyama.core.schemas import check_name
 from yyama.files.display import format_size
 from yyama.tui.app_access import app_of
-from yyama.tui.screens.base import WIDE_MIN_COLUMNS, YyamaScreen
+from yyama.tui.screens.base import YyamaScreen
 from yyama.tui.screens.profiles import NewProfileTask
 from yyama.tui.services import Services
 from yyama.tui.services.files import FileUsage, ModelEntry, RemovalPlan, RenameResult, ScanResult
@@ -158,12 +158,16 @@ FIELD_LABELS = (
     "Arch",
     "Layers",
     "Context",
+    "Added",
     "Name",
     "Projector",
-    "Added",
 )
-"""The rows of the details panel, in order. The alias is in the title of the panel. The most
-useful rows are first, because a narrow screen shows only the first ones without a scroll."""
+"""The fields of the details panel, in order. The alias is in the title of the panel. The most
+useful fields are first, because the panel shows only the first rows without a scroll."""
+
+FULL_ROW_LABELS = frozenset({"Path", "Status", "Source", "Used by", "Projector"})
+"""The fields with a long value: each takes a full row. The others go two to a row, so their
+count must stay even: an odd one out would push the next full row out of line."""
 
 
 PATH_LABELS = frozenset({"Path"})
@@ -279,7 +283,7 @@ class FilesScreen(YyamaScreen):
     def compose_body(self) -> ComposeResult:
         """Make the summary line, the file table and the details, and the action bar."""
         yield Static("Files", id="summary", markup=False)
-        with Horizontal(id="panels"):
+        with Vertical(id="panels"):
             with Vertical(id="files-panel") as panel:
                 panel.border_title = "Local GGUF files"
                 yield DataTable(id="files", cursor_type="row", zebra_stripes=True)
@@ -290,14 +294,13 @@ class FilesScreen(YyamaScreen):
                 with Grid(id="details-grid"):
                     for label in FIELD_LABELS:
                         yield Static(label, id=f"label-{field_id(label)}", classes="field-label")
+                        full = label in FULL_ROW_LABELS
+                        classes = "field-value -full-row" if full else "field-value"
                         if label in PATH_LABELS:
-                            yield PathText(id=f"value-{field_id(label)}", classes="field-value")
+                            yield PathText(id=f"value-{field_id(label)}", classes=classes)
                         else:
                             yield Static(
-                                "",
-                                id=f"value-{field_id(label)}",
-                                classes="field-value",
-                                markup=False,
+                                "", id=f"value-{field_id(label)}", classes=classes, markup=False
                             )
         yield ActionBar("r", "d", "p", "u", id="actions")
 
@@ -325,12 +328,7 @@ class FilesScreen(YyamaScreen):
         if panel > 0:
             # The border takes 2 columns, and a vertical scrollbar can take 2 more.
             return panel - 4
-        width = self.size.width
-        return (
-            width - 6
-            if width < WIDE_MIN_COLUMNS
-            else (width - 4) - min(max((width - 4) * 45 // 100, 44), 64) - 4
-        )
+        return self.size.width - 6
 
     def _fitting_columns(self) -> tuple[tuple[str, int], ...]:
         """Return the label and the width of each column that fits.

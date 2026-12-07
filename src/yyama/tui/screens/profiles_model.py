@@ -340,26 +340,6 @@ def changes_between(current: Profile, new: Profile) -> ProfileChanges:
     )
 
 
-def settings_text(profile: Profile) -> str:
-    """Describe what a profile sets in a few words: `ctx 8192, ngl all, 2 flags, +1 arg`.
-
-    Args:
-        profile: The profile.
-    """
-    parts: list[str] = []
-    if profile.ctx_size is not None:
-        parts.append(f"ctx {profile.ctx_size}")
-    if profile.gpu_layers is not None:
-        parts.append(f"ngl {profile.gpu_layers}")
-    if profile.threads is not None:
-        parts.append(f"threads {profile.threads}")
-    if profile.flags:
-        parts.append(f"{len(profile.flags)} flag{'' if len(profile.flags) == 1 else 's'}")
-    if profile.extra_args:
-        parts.append(f"+{len(profile.extra_args)} arg{'' if len(profile.extra_args) == 1 else 's'}")
-    return ", ".join(parts) if parts else "defaults"
-
-
 @dataclass(frozen=True)
 class ListItem:
     """One entry of the list: a profile, or a file that cannot be read.

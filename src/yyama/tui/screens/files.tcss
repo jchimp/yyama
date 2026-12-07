@@ -1,4 +1,4 @@
-/* The Files tab. FilesScreen.-narrow (under 100 columns) stacks the panels. */
+/* The Files tab. The list uses the full width; the details are below it, at every width. */
 
 FilesScreen #summary {
     height: 1;
@@ -13,9 +13,8 @@ FilesScreen #panels {
 }
 
 FilesScreen #files-panel {
-    width: 1fr;
-    min-width: 40;
-    height: 100%;
+    height: 1fr;
+    min-height: 5;
     border: round $primary;
     border-title-color: $text-accent;
     border-title-style: bold;
@@ -35,20 +34,19 @@ FilesScreen #empty {
     padding: 1 2;
 }
 
+/* 8 lines of text, then a scroll bar: the list keeps the rest of the height. */
 FilesScreen #details {
-    width: 45%;
-    min-width: 44;
-    max-width: 64;
-    height: 100%;
+    height: 10;
     border: round $primary;
     border-title-color: $text-accent;
     border-title-style: bold;
     padding: 0 1;
 }
 
+/* Two fields to a row; a field in FULL_ROW_LABELS spans the row. */
 FilesScreen #details-grid {
-    grid-size: 2;
-    grid-columns: 9 1fr;
+    grid-size: 4;
+    grid-columns: 9 1fr 9 1fr;
     grid-gutter: 0 1;
     grid-rows: auto;
     height: auto;
@@ -63,28 +61,16 @@ FilesScreen .field-value {
     height: auto;
 }
 
+FilesScreen .field-value.-full-row {
+    column-span: 3;
+}
+
 FilesScreen #details-empty {
     color: $text-muted;
 }
 
 FilesScreen #actions {
     margin-top: 1;
-}
-
-FilesScreen.-narrow #panels {
-    layout: vertical;
-}
-
-FilesScreen.-narrow #files-panel {
-    width: 100%;
-    height: 1fr;
-}
-
-FilesScreen.-narrow #details {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    height: 10;
 }
 
 FilesScreen.-narrow #actions {

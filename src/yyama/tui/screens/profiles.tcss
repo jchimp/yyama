@@ -1,6 +1,6 @@
 /* Styles of the Profiles tab. The form has its own rules in DEFAULT_CSS of ProfileFormScreen.
    Every rule starts with ProfilesScreen: Textual applies screen CSS to the whole app.
-   ProfilesScreen.-narrow (under 100 columns) and ProfilesScreen.-wide select the layout.
+   The list uses the full width; the selected profile is below it, at every width.
    ProfilesScreen.-ascii is set when the app runs with --ascii. */
 
 ProfilesScreen #panels {
@@ -8,14 +8,16 @@ ProfilesScreen #panels {
 }
 
 ProfilesScreen #list-panel {
-    width: 3fr;
+    height: 1fr;
+    min-height: 5;
     border: round $primary;
     border-title-color: $text-accent;
     padding: 0 1;
 }
 
+/* 8 lines of text, then a scroll bar: the list keeps the rest of the height. */
 ProfilesScreen #details-panel {
-    width: 2fr;
+    height: 10;
     border: round $primary;
     border-title-color: $text-accent;
     padding: 0 1;
@@ -38,25 +40,6 @@ ProfilesScreen #empty {
 
 ProfilesScreen #details {
     height: auto;
-}
-
-ProfilesScreen #summary {
-    height: auto;
-    max-height: 3;
-    color: $text-muted;
-    display: none;
-}
-
-ProfilesScreen.-narrow #details-panel {
-    display: none;
-}
-
-ProfilesScreen.-narrow #list-panel {
-    width: 1fr;
-}
-
-ProfilesScreen.-narrow #summary {
-    display: block;
 }
 
 ProfilesScreen ActionBar {

@@ -409,7 +409,7 @@ async def test_every_action_has_a_button_that_follows_the_selection(
         assert not buttons["new_profile"].disabled
 
 
-async def test_narrow_layout_drops_columns_and_stacks_the_panels(
+async def test_narrow_layout_drops_columns_and_puts_the_details_below(
     run_tui: RunTui, fakes: FakeServices
 ) -> None:
     fakes.files.entries = [
@@ -433,7 +433,7 @@ async def test_narrow_layout_drops_columns_and_stacks_the_panels(
         assert details.width == panels.width
 
 
-async def test_wide_layout_puts_the_details_beside_the_table(
+async def test_wide_layout_puts_the_details_below_and_two_fields_to_a_row(
     run_tui: RunTui, fakes: FakeServices
 ) -> None:
     fakes.files.entries = [make_entry("a")]
@@ -444,7 +444,15 @@ async def test_wide_layout_puts_the_details_beside_the_table(
         await wait_until(pilot, lambda: app.screen.query_one("#details").region.width > 0)
         panels = app.screen.query_one("#files-panel").region
         details = app.screen.query_one("#details").region
-        assert details.x >= panels.right
+        assert details.y >= panels.bottom
+        assert details.width == panels.width
+        # Size and Kind share a row; Path has a row of its own.
+        size = app.screen.query_one("#label-size").region
+        kind = app.screen.query_one("#label-kind").region
+        assert kind.y == size.y
+        assert kind.x > size.x
+        path = app.screen.query_one("#value-path").region
+        assert path.right > kind.x
 
 
 async def test_columns_follow_a_resize(run_tui: RunTui, fakes: FakeServices) -> None:
