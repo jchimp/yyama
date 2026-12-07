@@ -20,6 +20,8 @@ Rules for this file (release scripts read it, so keep the structure exact):
 
 ## Unreleased
 
+## 0.1.1 (2026-12-06)
+
 ### Added
 
 - The Dashboard has two more layouts for a screen of 100 columns or more. `log` shows eight
