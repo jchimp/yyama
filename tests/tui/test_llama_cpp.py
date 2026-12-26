@@ -80,7 +80,11 @@ async def open_tab(pilot: Pilot[None], app: YyamaApp, rows_expected: int | None 
     await pilot.press("5")
     assert isinstance(app.screen, LlamaCppScreen)
     if rows_expected is not None:
-        table = app.screen.query_one(InstallsTable)
+        screen = app.screen
+        # The key changes the screen at once, but the screen composes its widgets in a later
+        # step. On a machine under load the table is not there yet.
+        await wait_until(pilot, lambda: bool(screen.query(InstallsTable)))
+        table = screen.query_one(InstallsTable)
         await wait_until(pilot, lambda: table.row_count == rows_expected)
 
 
