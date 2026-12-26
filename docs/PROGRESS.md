@@ -10,7 +10,7 @@ Items of the senior review, in the recommended order. The identifier in parenthe
 finding in the review file.
 
 - [x] Add upper version limits for `typer`, `textual` and `huggingface-hub` in `pyproject.toml` (H-1)
-- [ ] Make the health and metrics HTTP clients ignore proxy settings (`trust_env=False`), with a test (H-2)
+- [x] Make the health and metrics HTTP clients ignore proxy settings (`trust_env=False`), with a test (H-2)
 - [ ] Add a GitHub Actions workflow that runs the check on Ubuntu and Windows (H-3)
 - [ ] Refuse `llama install --force` while a running server uses the install (M-1)
 - [x] Correct the README version lines (0.1.0 to 0.1.1) and the `ROADMAP.md` row of #36 ("open" to "merged") (L-1)
@@ -26,7 +26,7 @@ finding in the review file.
 ## Progress Log
 
 ### 2026-12-26
-- Pull requests #38 to #45 opened for the review list; #38 and #39 are merged. A line of the
+- Pull requests #38 to #45 opened for the review list; #38 to #41 are merged. A line of the
   list above is ticked by the pull request that does the work, so it shows as done on `main`
   only after the merge.
 - The first CI run on Ubuntu found two tests that depended on the terminal of the
@@ -34,7 +34,7 @@ finding in the review file.
 - The check fails now and then on the workstation under load, in TUI tests. #41 corrects the
   most frequent cause; one failure in the Files tab is not understood.
 - Answers of the author: macOS is not supported; no downgrade support for the record files.
-- Next: merge #40 to #45, then `schema_version` (M-2) with a short plan first.
+- Next: merge #42 to #45, then `schema_version` (M-2) with a short plan first.
 
 ### 2026-12-25
 - Compared the senior review of 2026-12-17 with the repository: `main` is still at `b76441c`

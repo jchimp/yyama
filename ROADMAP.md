@@ -66,6 +66,8 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Docs | `docs/PROGRESS.md` and `docs/HANDOFF.md`: the state after 0.1.1 and the open work list of the senior review of 2026-12-17 | merged (#37) |
 | Docs | Stale records: the README names version 0.1.0 (now 0.1.1); the rows of #36 and #37 say "open" | merged (#39) |
 | Bug | A fresh install can get a new Typer, Textual or `huggingface_hub` that breaks the program: upper version limits for the three in `pyproject.toml` | merged (#38) |
+| Bug | TUI tests fail once in a while on a machine under load: the `open_tab` helpers of the Profiles and llama.cpp tests read the table before the screen has composed it | merged (#41) |
+| Bug | With `HTTP_PROXY` set, the health and metrics requests to a local server go to the proxy: `run` reports "not ready" for a server that works | merged (#40) |
 | Docs | The answers to the open questions of the handoff; the README says that macOS is not supported; `docs/HANDOFF.md` and `docs/PROGRESS.md` after the first pull requests of the review list | open (#46) |
 
 Open decisions for the author:

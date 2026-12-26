@@ -3,6 +3,8 @@
 import os
 import socket
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import httpx
@@ -14,6 +16,7 @@ from yyama.core.http import create_client
 from yyama.server.network import (
     connect_host,
     is_port_free,
+    open_health_client,
     openai_base_url,
     probe_health,
     server_url,
@@ -105,3 +108,40 @@ def test_health_states(code: int, state: str) -> None:
     with create_client(transport=httpx.MockTransport(health.handler)) as client:
         assert probe_health(client, "0.0.0.0", 9000) == state
     assert health.urls == ["http://127.0.0.1:9000/health"]
+
+
+class _HealthHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, format: str, *args: object) -> None:
+        # The default writes each request to stderr.
+        pass
+
+
+def test_the_health_client_does_not_use_the_proxy_of_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The "proxy" is a socket that takes a connection and never answers. A client that uses
+    # it gets a timeout, which `probe_health` reports as "not responding".
+    with (
+        socket.socket() as proxy,
+        ThreadingHTTPServer(("127.0.0.1", 0), _HealthHandler) as server,
+    ):
+        proxy.bind(("127.0.0.1", 0))
+        proxy.listen()
+        proxy_url = f"http://127.0.0.1:{proxy.getsockname()[1]}"
+        for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+            monkeypatch.setenv(name, proxy_url)
+        for name in ("NO_PROXY", "no_proxy"):
+            monkeypatch.delenv(name, raising=False)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with open_health_client() as client:
+                assert probe_health(client, "127.0.0.1", server.server_address[1]) == "ready"
+        finally:
+            server.shutdown()
+            thread.join()

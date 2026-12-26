@@ -92,7 +92,9 @@ def open_health_client() -> "httpx.Client":
     # is recorded.
     from yyama.core.http import create_client
 
-    return create_client(timeout=HEALTH_TIMEOUT)
+    # No proxy settings: with `HTTP_PROXY` set, the request to the local server would go to
+    # the proxy, and a server that works would show as not ready.
+    return create_client(timeout=HEALTH_TIMEOUT, trust_env=False)
 
 
 def probe_health(client: "httpx.Client", host: str, port: int) -> ServerState:

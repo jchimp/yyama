@@ -9,12 +9,11 @@ _Last updated: 2026-12-26 · branch: docs/handoff-answers · phase/checkpoint: n
   `00-map.md` next to it). The folder `docs/private/` is not in git; it comes to another
   machine through Dropbox only. The work list of the report is in `docs/PROGRESS.md` as
   check boxes.
-- **Merged from the work list:** #38 (upper version limits, H-1) and #39 (stale README and
-  roadmap lines, L-1).
+- **Merged from the work list:** #38 (upper version limits, H-1), #39 (stale README and
+  roadmap lines, L-1), #40 (the health and metrics clients do not use the proxy of the
+  environment, H-2) and #41 (the `open_tab` helpers of the Profiles and llama.cpp TUI tests
+  wait for the table; not in the review list, see "Known defects").
 - **Open pull requests, each merged with `main` on 2026-12-26:**
-  - #40: the health and metrics clients do not use the proxy of the environment (H-2).
-  - #41: the `open_tab` helpers of the Profiles and llama.cpp TUI tests wait for the table
-    (not in the review list; see "Known defects").
   - #42: `llama install --force` is refused while a running server uses the install (M-1).
   - #43: a GitHub Actions workflow runs the check on Ubuntu and Windows (H-3). Both jobs
     passed.
@@ -50,8 +49,9 @@ _Last updated: 2026-12-26 · branch: docs/handoff-answers · phase/checkpoint: n
 ## This session
 
 - Checked `main` against the handoff of 2026-12-25: no newer work.
-- Opened #38 to #45 (see "Status"). #38 and #39 are merged.
-- Merged `main` into the six open branches and resolved the conflicts of the record files.
+- Opened #38 to #45 (see "Status"). #38 to #41 are merged.
+- Merged `main` into the open branches after each merge and resolved the conflicts of the
+  record files.
 - Recorded the answers A1 to A5 (below). After A2, the README says that macOS is not
   supported.
 - Deleted the merged local branches `docs/records-30-31`, `fix/details-blank-lines`,
@@ -89,7 +89,7 @@ and, when a user can see the change, a bullet under `## Unreleased` in `CHANGELO
 the check before each pull request:
 `uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest`
 
-1. The author merges #40 to #45. #43 (CI) first, so that the others get a CI run. After
+1. The author merges #42 to #45. #43 (CI) first, so that the others get a CI run. After
    each merge, merge `main` into the pull requests that are still open and keep the lines of
    both sides in `ROADMAP.md`, `CHANGELOG.md` and `docs/PROGRESS.md`.
 2. `schema_version` in the record files (M-2). Answer A3: no downgrade support. A short plan
@@ -104,6 +104,6 @@ the check before each pull request:
 ## Resume prompt
 
 > Read `docs/HANDOFF.md` and `docs/PROGRESS.md` in the yyama repository. Verify with
-> `git log`, `git status` and `gh pr list` which of the pull requests #40 to #45 are merged.
+> `git log`, `git status` and `gh pr list` which of the pull requests #42 to #46 are merged.
 > Merge `main` into those that are still open and resolve the conflicts of the record files.
 > Then continue with the first next step that is not done.
