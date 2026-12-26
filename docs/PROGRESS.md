@@ -2,8 +2,8 @@
 
 ## Current Focus
 Version 0.1.1 is released. The work is the list of the senior review of 2026-12-17
-(`docs/private/review/2026-12-17-2315/01-findings.md`). All items are merged but
-two: the manual Linux run by the author, and `pytest-xdist`.
+(`docs/private/review/2026-12-17-2315/01-findings.md`). All items are done but
+one: the manual Linux run by the author.
 
 ## Open Todos
 Items of the senior review, in the recommended order. The identifier in parentheses is the
@@ -18,7 +18,7 @@ finding in the review file.
 - [x] Add `schema_version` to the record files and a "written by a newer yyama" error (M-2)
 - [x] Print a line when an install archive has no digest, so the SHA-256 check did not run (L-2)
 - [x] State in the README that a server log is rotated only at a start (M-3)
-- [ ] Run the tests in parallel with `pytest-xdist` (M-4)
+- [x] Run the tests in parallel with `pytest-xdist` (M-4)
 - [x] Decide: delete `.review/` or add it to `.gitignore` (moved to `docs/private/review/`, which is ignored)
 - [x] Delete the local branches `docs/records-30-31` and `fix/details-blank-lines` (merged, removed on GitHub)
 - [x] Find the cause of the Files tab test failure under load (`NoMatches` for `#label-path` in `FilesScreen._show_fields`): a fault of the tests, corrected in #48
@@ -37,7 +37,9 @@ finding in the review file.
   included.
 - #46 to #48 merged. `ROADMAP.md` and this file had lines two times after the merges;
   corrected.
-- Next: the manual Linux run by the author; `pytest-xdist` (M-4).
+- `pytest-xdist` (M-4): the check and the CI run `pytest -n auto`, about 1 minute on the
+  workstation. The lock test with eight threads has a long time limit now.
+- Next: the manual Linux run by the author.
 
 ### 2026-12-25
 - Compared the senior review of 2026-12-17 with the repository: `main` is still at `b76441c`

@@ -18,7 +18,11 @@ Run from the repository root.
 - `uv sync`: install the dependencies into `.venv`.
 - `uv run yyama <args>`: run the CLI from source.
 - The check, which must pass before a PR is opened:
-  `uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest`
+  `uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest -n auto`
+  `-n auto` runs the tests in parallel (`pytest-xdist`), one process per CPU core: about 1
+  minute, where the serial run takes 4 minutes or more. Leave it out to run one test or to
+  debug. A test must not depend on another test or on a fixed port or file outside
+  `tmp_path`, or the parallel run fails now and then.
 
 Development uses Python 3.12, the oldest version that the project supports
 (`.python-version`), so the check finds code that needs a newer one.

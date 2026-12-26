@@ -29,7 +29,10 @@ _Last updated: 2026-12-26 · branch: docs/records-after-merges · phase/checkpoi
   file". The key `schema_version` is written only from version 2 on, so the files are the
   same as those of 0.1.1. Decisions of the author: no downgrade support; profiles included.
   And #48: the test pilot waits for the new screen after each key (see the next point).
-- **No pull request is open** but the one that brings this text.
+- **Parallel tests (M-4):** `pytest-xdist` is a development dependency, and the check and
+  the CI run `pytest -n auto`: about 1 minute on the workstation (8 cores), where the serial
+  run took 4 to 13 minutes. The release script still runs the tests in series.
+- **The review list is done** but one item: the manual run on a Linux server, by the author.
 - **TUI test failures under load (cause found):** on the Windows workstation under load,
   each full `pytest` run of 2026-12-25 had 1 to 3 failures in TUI tests. A test read a widget
   of a new screen right after the key, before the screen had composed it. One failure showed
@@ -90,13 +93,10 @@ A5: yes
 One branch and one pull request per item. Each pull request adds its row to `ROADMAP.md`
 and, when a user can see the change, a bullet under `## Unreleased` in `CHANGELOG.md`. Run
 the check before each pull request, and read the result of the CI on the pull request:
-`uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest`
+`uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest -n auto`
 
 1. The author does the manual run on a Linux server (`ROADMAP.md`, row "One run of the whole
    flow on a Linux server"). (H-3)
-2. `pytest-xdist` (M-4): parallel runs put more load on the TUI tests,
-   and the one file-lock test (`test_times_out_when_another_command_holds_the_lock` in
-   `tests/core/test_store.py`) must be independent of load first.
 
 ## Resume prompt
 
