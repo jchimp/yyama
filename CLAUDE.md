@@ -23,8 +23,10 @@ Run from the repository root.
 Development uses Python 3.12, the oldest version that the project supports
 (`.python-version`), so the check finds code that needs a newer one.
 
-There is no CI. Run the check on the Windows workstation. Nothing tests Linux automatically,
-so do not write code that only one of the two can run.
+CI: `.github/workflows/check.yml` runs the check on Ubuntu and on Windows for each pull
+request and for each push to `main`. Run the check on the Windows workstation before the PR
+too. The Ubuntu job is the only run of the tests on Linux, so do not write code that only
+one of the two can run, and read its result before a merge.
 
 The repository is in a Dropbox folder. `.venv` must have the Dropbox ignore mark, or the sync
 slows every command. In workstation PowerShell, after the folder exists:
