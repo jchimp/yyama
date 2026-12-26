@@ -20,6 +20,13 @@ Rules for this file (release scripts read it, so keep the structure exact):
 
 ## Unreleased
 
+### Fixed
+
+- `llama install --force` is refused while a running server uses the install, with the same
+  message as `llama rm`, and before the download starts. Before, on Linux the install was
+  replaced, the server ran on, and `ps` showed it as `(external)`, so `stop <name>` did not
+  find it. The Install dialog of the TUI has the same check. (#42)
+
 ## 0.1.1 (2026-12-06)
 
 ### Added
