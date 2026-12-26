@@ -72,6 +72,7 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Docs | README: a server log is rotated only at a start, so the log of a server that runs for a long time has no size limit | open (#44) |
 | Test | CI: a GitHub Actions workflow runs the check on Ubuntu and Windows for each pull request; two tests that depended on the terminal of the workstation corrected | open (#43) |
 | Bug | `llama install --force` replaces an install that a running server uses; on Linux yyama then loses the record of that server | open (#42) |
+| Bug | TUI tests fail once in a while on a machine under load, also with an error from the Files screen: a test read a widget of a new screen before the screen had composed it. The test pilot now waits for the screen after each key | open (#48) |
 | Feature | A format version (`schema_version`) for the record files, the config and the profiles: a file of a newer yyama gives "upgrade", not "fix or remove the file"; the key is written only from version 2 on | open (#47) |
 | Docs | Stale records: the README names version 0.1.0 (now 0.1.1); the rows of #36 and #37 say "open" | merged (#39) |
 | Bug | A fresh install can get a new Typer, Textual or `huggingface_hub` that breaks the program: upper version limits for the three in `pyproject.toml` | merged (#38) |
