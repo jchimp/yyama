@@ -24,19 +24,21 @@ _Last updated: 2026-12-26 · branch: docs/handoff-answers · phase/checkpoint: n
 - **Not tested:** a real server on Linux. The CI runs the unit tests on Ubuntu, but they use
   fakes for processes. The manual Linux run of the author is still to do. macOS is not
   supported (answer A2).
+- **Open pull requests:**
+  - #47: a format version for the data files (M-2). `SCHEMA_VERSION` in
+    `src/yyama/core/store.py`; a file of a newer yyama gives "upgrade", not "fix or remove
+    the file". The key `schema_version` is written only from version 2 on, so the files are
+    the same as those of 0.1.1. Decisions of the author: no downgrade support; profiles
+    included.
+  - #48: the test pilot waits for the new screen after each key (see the next point).
+- **TUI test failures under load (cause found):** on the Windows workstation under load,
+  each full `pytest` run of 2026-12-25 had 1 to 3 failures in TUI tests. A test read a widget
+  of a new screen right after the key, before the screen had composed it. One failure showed
+  an error from `FilesScreen._show_fields`; that was a second effect (the test ended, the
+  app closed, and a worker result reached a screen without its widgets), not a race in the
+  Files screen. #41 corrected two helpers; #48 corrects it for every key press. Reproduce:
+  run `tests/tui/test_files.py` with a busy loop on each CPU core.
 - **Known defects (open):**
-  - The check does not pass reliably on the Windows workstation when the machine is under
-    load (seen on 2026-12-25, when Dropbox used much CPU): each full `pytest` run had 1 to 3
-    failures in TUI tests, in other tests each time, and each passed alone. #41 corrects the
-    most frequent cause. On the CI machines the suite passed two times.
-  - One of these failures was raised in application code:
-    `tests/tui/test_files.py::test_a_rename_that_the_feature_refuses_reopens_the_dialog_with_the_text`
-    failed once with `NoMatches: No nodes match '#label-path' on FilesScreen`, from
-    `FilesScreen._show_fields` (`src/yyama/tui/screens/files.py`). The cause is not known.
-    If it is a race in the screen, the Files tab of the real program can stop the same way
-    under heavy load.
-  - `tests/tui/test_settings.py::test_a_move_that_cannot_be_done_has_no_move_button` failed
-    once under load. Not examined.
   - `scripts/release.ps1` does not write the version into `README.md`, so the version lines
     of the README go stale at each release.
 - **Workstation:** `uv` 0.11.24 on this machine writes `uv.lock` with `revision = 3`; `main`
@@ -48,6 +50,7 @@ _Last updated: 2026-12-26 · branch: docs/handoff-answers · phase/checkpoint: n
 
 - Checked `main` against the handoff of 2026-12-25: no newer work.
 - Opened #38 to #45 (see "Status"). All are merged.
+- Opened #47 (format version of the data files) and #48 (TUI tests under load).
 - Merged `main` into the open branches after each merge and resolved the conflicts of the
   record files.
 - Recorded the answers A1 to A5 (below). After A2, the README says that macOS is not
@@ -84,20 +87,15 @@ A5: yes
 
 One branch and one pull request per item. Each pull request adds its row to `ROADMAP.md`
 and, when a user can see the change, a bullet under `## Unreleased` in `CHANGELOG.md`. Run
-the check before each pull request:
+the check before each pull request, and read the result of the CI on the pull request:
 `uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest`
 
-1. `schema_version` in the record files, the config and the profiles (M-2). Decisions of the
-   author: no downgrade support (A3); the field is written only from version 2 on, so a
-   file without the field is version 1 and stays readable by yyama 0.1.1; a file with a
-   higher version than the program knows gives the error "written by a newer yyama,
-   upgrade".
-2. Find the cause of the Files tab failure (see "Known defects"). Run
-   `tests/tui/test_files.py` many times under CPU load and keep the full traceback.
-3. The author does the manual run on a Linux server (`ROADMAP.md`, row "One run of the whole
+1. The author merges #47 and #48 (and this pull request, #46).
+2. The author does the manual run on a Linux server (`ROADMAP.md`, row "One run of the whole
    flow on a Linux server"). (H-3)
-4. `pytest-xdist` (M-4), after step 2: parallel runs put more load on the TUI tests,
-   and the one file-lock test must be independent of load first.
+3. `pytest-xdist` (M-4), after #48 is merged: parallel runs put more load on the TUI tests,
+   and the one file-lock test (`test_times_out_when_another_command_holds_the_lock` in
+   `tests/core/test_store.py`) must be independent of load first.
 
 ## Resume prompt
 
