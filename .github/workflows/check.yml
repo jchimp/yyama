@@ -1,0 +1,39 @@
+# The check of CLAUDE.md, on the two supported systems. The workstation is Windows, so the
+# Ubuntu job is the only run of the tests on Linux.
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a pull request stops the run of the push before it.
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      # One system must not hide the result of the other.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      # This action has no moving `v10` tag. The commit is release v10.4.2; a commit cannot
+      # be changed later, which a tag can.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      # uv takes the Python version from `.python-version`. `--locked` fails when `uv.lock`
+      # does not agree with `pyproject.toml`.
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pyright
+      - run: uv run pytest

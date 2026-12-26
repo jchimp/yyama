@@ -189,11 +189,12 @@ def install_llama(
 
     Raises:
         YyamaError: The release or a matching build does not exist, the download or the
-            extraction fails, or the install folder cannot be replaced.
+            extraction fails, a running server uses the install that `force` would replace,
+            or the install folder cannot be replaced.
     """
     # The download, the archive code and `httpx` are imported here, not at the top: `llama
     # list`, `use`, `rm` and the TUI import this module, and only an install needs them.
-    from yyama.installer.download import download_asset
+    from yyama.installer.download import download_asset, has_sha256_digest
     from yyama.installer.extract import extract_archive, find_server
     from yyama.installer.github import resolve_release
     from yyama.installer.target import NvidiaInfo, choose_backend, detect_target, probe_nvidia
@@ -243,6 +244,11 @@ def install_llama(
     current = next((i for i in stores.installs.read().installs if i.id == install_id), None)
     if current is not None and not force:
         return InstallResult("exists", current, became_default=False)
+    # Checked here, before the download, so the user does not wait for a refusal. Windows
+    # refuses the rename of a folder with a running program anyway. Linux does not: the server
+    # would run on from the deleted folder, and yyama would drop its record, because the path
+    # of its program is no longer the path of the install.
+    _refuse_install_in_use(install_id, servers_using_install(paths, install_id))
 
     paths.installs_dir.mkdir(parents=True, exist_ok=True)
     cleanup = remove_stale_work_dirs(paths.installs_dir, clock.now())
@@ -281,6 +287,12 @@ def install_llama(
                 progress("downloading", base + received, total)
 
             download_asset(client, asset, archive, clock=clock, on_bytes=report)
+            if not has_sha256_digest(asset):
+                # The user must not think that the content was verified.
+                say(
+                    f"Warning: the release gives no SHA-256 digest for {asset.name}. "
+                    "Only its size was checked."
+                )
             say(f"Extracting{step}: {asset.name}.")
             extract_archive(archive, stage_dir)
             # The archive can be hundreds of megabytes. Free the space before the next one.
@@ -304,6 +316,8 @@ def install_llama(
         # moved away, not deleted, so it can be put back when a later step fails.
         had_old = install_dir.exists()
         if had_old:
+            # Again: a download takes minutes, and a server can start in that time.
+            _refuse_install_in_use(install_id, servers_using_install(paths, install_id))
             try:
                 _rename(install_dir, old_dir, clock)
             except OSError as error:
@@ -412,6 +426,15 @@ class RemoveResult:
     dry_run: bool
 
 
+def _refuse_install_in_use(install_id: str, users: Sequence[RunningServer]) -> None:
+    if users:
+        names = ", ".join(server.name for server in users)
+        raise YyamaError(
+            f"Install '{install_id}' is used by a running server: {names}.",
+            "Stop it with `yyama stop <name>`, then try again.",
+        )
+
+
 def servers_using_install(paths: Paths, install_id: str) -> list[RunningServer]:
     """List the live servers that run from an install.
 
@@ -451,12 +474,7 @@ def remove_install(
         users = servers_using_install(paths, install_id)
     else:
         users = [server for server in running_servers() if server.install == install_id]
-    if users:
-        names = ", ".join(server.name for server in users)
-        raise YyamaError(
-            f"Install '{install_id}' is used by a running server: {names}.",
-            "Stop it with `yyama stop <name>`, then try again.",
-        )
+    _refuse_install_in_use(install_id, users)
     folder = paths.install_dir(install_id)
     dir_exists = folder.exists()
     was_default = read_config(paths).default_install == install_id

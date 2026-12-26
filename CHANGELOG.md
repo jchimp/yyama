@@ -20,6 +20,11 @@ Rules for this file (release scripts read it, so keep the structure exact):
 
 ## Unreleased
 
+### Changed
+
+- `llama install` prints a warning when GitHub gives no SHA-256 digest for an archive (old
+  releases), because then only the size of the download was checked. (#45)
+
 ### Fixed
 
 - A new install no longer takes a version of Typer, Textual or `huggingface_hub` that
@@ -30,6 +35,10 @@ Rules for this file (release scripts read it, so keep the structure exact):
   longer waits for the full time limit and then reports that a working server was not ready,
   `ps` no longer shows it as `not responding`, and the Dashboard and `stats` show the token
   rates. The requests to a local server now go to the server and not to the proxy. (#40)
+- `llama install --force` is refused while a running server uses the install, with the same
+  message as `llama rm`, and before the download starts. Before, on Linux the install was
+  replaced, the server ran on, and `ps` showed it as `(external)`, so `stop <name>` did not
+  find it. The Install dialog of the TUI has the same check. (#42)
 
 ## 0.1.1 (2026-12-06)
 

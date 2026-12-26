@@ -30,8 +30,14 @@ and of CPU and GPU load, and the server log](assets/screenshot-01.png)
 The current release is version 0.1.1.
 
 - Windows 11: tested by hand, with an NVIDIA GPU.
+<<<<<<< HEAD
 - Linux: not yet tested by hand. The test suite runs on Windows only; there is no CI.
 - macOS: not supported.
+=======
+- Linux: not yet tested by hand. The test suite runs on Ubuntu and on Windows for each pull
+  request (GitHub Actions).
+- macOS: not tested.
+>>>>>>> main
 
 ## Requirements
 
@@ -143,6 +149,10 @@ llama.cpp installs and of the GGUF files can be moved with `yyama config set ins
 and `yyama config set models_dir`. You can copy `.gguf` files into the models folder by hand;
 `yyama files` finds them.
 
+The log of a server is `~/.yyama/logs/<name>.log`. When a server starts and its log is
+larger than 10 MiB, the log becomes `<name>.log.1` (which replaces the one before) and a new
+log starts. The size is checked only at a start.
+
 ## Environment variables
 
 | Variable | Purpose |
@@ -158,6 +168,9 @@ and `yyama config set models_dir`. You can copy `.gguf` files into the models fo
 - llama.cpp installs are prebuilt release binaries. There is no build from source.
 - `run` does not download a model. Use `pull` first.
 - There is no background service and no start at boot.
+- The log of a server that runs for a long time grows without a limit, because the size is
+  checked only at a start. `llama-server` writes some lines for each request. To start a new
+  log, stop the server and run it again.
 
 ## Development
 

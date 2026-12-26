@@ -68,7 +68,11 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Bug | A fresh install can get a new Typer, Textual or `huggingface_hub` that breaks the program: upper version limits for the three in `pyproject.toml` | merged (#38) |
 | Bug | TUI tests fail once in a while on a machine under load: the `open_tab` helpers of the Profiles and llama.cpp tests read the table before the screen has composed it | merged (#41) |
 | Bug | With `HTTP_PROXY` set, the health and metrics requests to a local server go to the proxy: `run` reports "not ready" for a server that works | merged (#40) |
-| Docs | The answers to the open questions of the handoff; the README says that macOS is not supported; `docs/HANDOFF.md` and `docs/PROGRESS.md` after the first pull requests of the review list | open (#46) |
+| Polish | `llama install` does not say when a release archive has no SHA-256 digest, so only its size was checked | merged (#45) |
+| Docs | README: a server log is rotated only at a start, so the log of a server that runs for a long time has no size limit | merged (#44) |
+| Test | CI: a GitHub Actions workflow runs the check on Ubuntu and Windows for each pull request; two tests that depended on the terminal of the workstation corrected | merged (#43) |
+| Bug | `llama install --force` replaces an install that a running server uses; on Linux yyama then loses the record of that server | merged (#42) |
+| Docs | The answers to the open questions of the handoff; the README says that macOS is not supported; `docs/HANDOFF.md` and `docs/PROGRESS.md` after the pull requests of the review list | open (#46) |
 
 Open decisions for the author:
 
