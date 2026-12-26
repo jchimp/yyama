@@ -18,17 +18,23 @@ dependencies = [
     "filelock>=4.3.2",
     "gguf>=0.19.0",
     "httpx>=0.29.0",
-    "huggingface-hub>=2.5.0",
+    # Upper limit: hf/client.py uses parts that are not public API (file_download.http_get,
+    # constants.DOWNLOAD_CHUNK_SIZE). Raise the limit by hand after a check of a new major.
+    "huggingface-hub>=2.5.0,<3",
     "nvidia-ml-py>=13.615.71",
     "psutil>=7.2.2",
     "pydantic>=2.14.4",
     # Imported directly by core/console.py. Typer depends on it too, but a direct import
     # needs a direct dependency.
     "rich>=15.0.0",
-    "textual>=8.2.8",
+    # Upper limit: the TUI uses members that Textual changes between major versions
+    # (bindings_updated_signal, Binding.make_bindings).
+    "textual>=8.2.8,<9",
     "textual-plotext>=1.0.1",
     "tomli-w>=1.2.0",
-    "typer>=0.29.3",
+    # Upper limit: cli.py and profiles/commands.py import the private module typer._click.
+    # Typer is at 0.x, so a minor version can remove it, and then no command starts.
+    "typer>=0.29.3,<0.30",
 ]
 
 [project.scripts]
