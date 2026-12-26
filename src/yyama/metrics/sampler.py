@@ -333,7 +333,8 @@ class StatsSampler:
             return []
         # Under the tick lock, so two ticks never make two clients.
         if self._client is None:
-            self._client = create_client()
+            # No proxy settings: the servers are local, and a proxy would get the requests.
+            self._client = create_client(trust_env=False)
         client = self._client
 
         def read(server: RunningServer) -> ServerSample:

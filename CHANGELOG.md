@@ -20,6 +20,13 @@ Rules for this file (release scripts read it, so keep the structure exact):
 
 ## Unreleased
 
+### Fixed
+
+- With a proxy set (`HTTP_PROXY`, `ALL_PROXY` or the system proxy of Windows), `run` no
+  longer waits for the full time limit and then reports that a working server was not ready,
+  `ps` no longer shows it as `not responding`, and the Dashboard and `stats` show the token
+  rates. The requests to a local server now go to the server and not to the proxy. (#40)
+
 ## 0.1.1 (2026-12-06)
 
 ### Added
