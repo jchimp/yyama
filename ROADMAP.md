@@ -68,6 +68,7 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Bug | A fresh install can get a new Typer, Textual or `huggingface_hub` that breaks the program: upper version limits for the three in `pyproject.toml` | open (#38) |
 | Bug | TUI tests fail once in a while on a machine under load: the `open_tab` helpers of the Profiles and llama.cpp tests read the table before the screen has composed it | open (#41) |
 | Bug | With `HTTP_PROXY` set, the health and metrics requests to a local server go to the proxy: `run` reports "not ready" for a server that works | open (#40) |
+| Bug | `llama install --force` replaces an install that a running server uses; on Linux yyama then loses the record of that server | open (#42) |
 
 Open decisions for the author:
 
