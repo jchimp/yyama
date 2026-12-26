@@ -8,7 +8,7 @@ Version 0.1.1 is released. The next work is the list of the senior review of 202
 Items of the senior review, in the recommended order. The identifier in parentheses is the
 finding in the review file.
 
-- [ ] Add upper version limits for `typer`, `textual` and `huggingface-hub` in `pyproject.toml` (H-1)
+- [x] Add upper version limits for `typer`, `textual` and `huggingface-hub` in `pyproject.toml` (H-1)
 - [ ] Make the health and metrics HTTP clients ignore proxy settings (`trust_env=False`), with a test (H-2)
 - [ ] Add a GitHub Actions workflow that runs the check on Ubuntu and Windows (H-3)
 - [ ] Refuse `llama install --force` while a running server uses the install (M-1)
