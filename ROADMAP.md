@@ -64,8 +64,9 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Feature | The same move from the Settings tab: a question after a folder change (Move, Set the folder only, Cancel), the move as a transfer that runs alone, `Ctrl+X` cancels | merged (#35) |
 | Bug | Empty lines in the details of the Files tab (a full-row field got the height of wrapped text), and in the details of an unreadable profile | merged (#36) |
 | Docs | `docs/PROGRESS.md` and `docs/HANDOFF.md`: the state after 0.1.1 and the open work list of the senior review of 2026-12-17 | merged (#37) |
-| Docs | Stale records: the README names version 0.1.0 (now 0.1.1); the rows of #36 and #37 say "open" | open (#39) |
-| Bug | A fresh install can get a new Typer, Textual or `huggingface_hub` that breaks the program: upper version limits for the three in `pyproject.toml` | open (#38) |
+| Docs | Stale records: the README names version 0.1.0 (now 0.1.1); the rows of #36 and #37 say "open" | merged (#39) |
+| Bug | A fresh install can get a new Typer, Textual or `huggingface_hub` that breaks the program: upper version limits for the three in `pyproject.toml` | merged (#38) |
+| Docs | The answers to the open questions of the handoff; the README says that macOS is not supported; `docs/HANDOFF.md` and `docs/PROGRESS.md` after the first pull requests of the review list | open (#46) |
 
 Open decisions for the author:
 

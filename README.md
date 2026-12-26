@@ -31,7 +31,7 @@ The current release is version 0.1.1.
 
 - Windows 11: tested by hand, with an NVIDIA GPU.
 - Linux: not yet tested by hand. The test suite runs on Windows only; there is no CI.
-- macOS: not tested.
+- macOS: not supported.
 
 ## Requirements
 
