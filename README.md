@@ -27,7 +27,7 @@ and of CPU and GPU load, and the server log](assets/screenshot-01.png)
 
 ## Status
 
-Version 0.1.0 is the first release.
+The current release is version 0.1.1.
 
 - Windows 11: tested by hand, with an NVIDIA GPU.
 - Linux: not yet tested by hand. The test suite runs on Windows only; there is no CI.
@@ -45,7 +45,7 @@ Version 0.1.0 is the first release.
 uv tool install git+https://github.com/jchimp/yyama
 ```
 
-To install one release, add its tag: `git+https://github.com/jchimp/yyama@v0.1.0`. The wheel
+To install one release, add its tag: `git+https://github.com/jchimp/yyama@v0.1.1`. The wheel
 of each release is also on the [releases page](https://github.com/jchimp/yyama/releases).
 
 Update and remove:
