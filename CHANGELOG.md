@@ -20,6 +20,11 @@ Rules for this file (release scripts read it, so keep the structure exact):
 
 ## Unreleased
 
+### Changed
+
+- `llama install` prints a warning when GitHub gives no SHA-256 digest for an archive (old
+  releases), because then only the size of the download was checked. (#45)
+
 ### Fixed
 
 - A new install no longer takes a version of Typer, Textual or `huggingface_hub` that
