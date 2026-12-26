@@ -39,6 +39,7 @@ def create_client(
     timeout: "float | httpx.Timeout" = DEFAULT_TIMEOUT,
     headers: Mapping[str, str] | None = None,
     base_url: str = "",
+    trust_env: bool = True,
 ) -> "httpx.Client":
     """Make an HTTP client with the yyama User-Agent.
 
@@ -50,6 +51,10 @@ def create_client(
         headers: More headers. Add a token only for the host it is for (for example
             `GITHUB_TOKEN` only for `api.github.com`), so it does not leak to another host.
         base_url: Prefix for relative request URLs.
+        trust_env: True to use the proxy settings of the environment (`HTTP_PROXY`,
+            `ALL_PROXY`, the system proxy of Windows), which a request to GitHub needs.
+            Give False for a client that talks to a local `llama-server`: `httpx` does not
+            keep a loopback address away from the proxy by itself.
     """
     # `httpx` is imported here, not at the top: it takes about 0.1 s to load (it loads `click`
     # and Rich for its own command line), and the TUI and `yyama ps` import modules that use
@@ -63,4 +68,5 @@ def create_client(
         headers=all_headers,
         base_url=base_url,
         follow_redirects=True,
+        trust_env=trust_env,
     )
