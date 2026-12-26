@@ -8,11 +8,11 @@ Version 0.1.1 is released. The next work is the list of the senior review of 202
 Items of the senior review, in the recommended order. The identifier in parentheses is the
 finding in the review file.
 
-- [ ] Add upper version limits for `typer`, `textual` and `huggingface-hub` in `pyproject.toml` (H-1)
+- [x] Add upper version limits for `typer`, `textual` and `huggingface-hub` in `pyproject.toml` (H-1)
 - [ ] Make the health and metrics HTTP clients ignore proxy settings (`trust_env=False`), with a test (H-2)
 - [ ] Add a GitHub Actions workflow that runs the check on Ubuntu and Windows (H-3)
 - [ ] Refuse `llama install --force` while a running server uses the install (M-1)
-- [ ] Correct the README version lines (0.1.0 to 0.1.1) and the `ROADMAP.md` row of #36 ("open" to "merged") (L-1)
+- [x] Correct the README version lines (0.1.0 to 0.1.1) and the `ROADMAP.md` row of #36 ("open" to "merged") (L-1)
 - [ ] Do the manual run of the whole flow on a Linux server, by the author (H-3)
 - [ ] Add `schema_version` to the record files and a "written by a newer yyama" error (M-2)
 - [ ] State in the README that a server log is rotated only at a start (M-3)

@@ -25,6 +25,13 @@ Rules for this file (release scripts read it, so keep the structure exact):
 - `llama install` prints a warning when GitHub gives no SHA-256 digest for an archive (old
   releases), because then only the size of the download was checked. (#45)
 
+### Fixed
+
+- A new install no longer takes a version of Typer, Textual or `huggingface_hub` that
+  yyama was not tested with. Before, a new release of one of them could stop every
+  command of a fresh install. The limits are Typer below 0.30, Textual below 9 and
+  `huggingface_hub` below 3. (#38)
+
 ## 0.1.1 (2026-12-06)
 
 ### Added
