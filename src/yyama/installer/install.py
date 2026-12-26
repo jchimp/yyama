@@ -193,7 +193,7 @@ def install_llama(
     """
     # The download, the archive code and `httpx` are imported here, not at the top: `llama
     # list`, `use`, `rm` and the TUI import this module, and only an install needs them.
-    from yyama.installer.download import download_asset
+    from yyama.installer.download import download_asset, has_sha256_digest
     from yyama.installer.extract import extract_archive, find_server
     from yyama.installer.github import resolve_release
     from yyama.installer.target import NvidiaInfo, choose_backend, detect_target, probe_nvidia
@@ -281,6 +281,12 @@ def install_llama(
                 progress("downloading", base + received, total)
 
             download_asset(client, asset, archive, clock=clock, on_bytes=report)
+            if not has_sha256_digest(asset):
+                # The user must not think that the content was verified.
+                say(
+                    f"Warning: the release gives no SHA-256 digest for {asset.name}. "
+                    "Only its size was checked."
+                )
             say(f"Extracting{step}: {asset.name}.")
             extract_archive(archive, stage_dir)
             # The archive can be hundreds of megabytes. Free the space before the next one.

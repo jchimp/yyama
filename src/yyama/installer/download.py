@@ -18,6 +18,17 @@ PROGRESS_INTERVAL = 0.1
 """Seconds between two progress calls. A call per chunk would flood a TUI that redraws."""
 
 
+def has_sha256_digest(asset: ReleaseAsset) -> bool:
+    """Return True when the release data gives a SHA-256 digest for the asset.
+
+    Old GitHub releases have no digest. `download_asset` can then check the size only.
+
+    Args:
+        asset: The asset, from the GitHub API.
+    """
+    return asset.digest is not None and asset.digest.startswith("sha256:")
+
+
 def download_asset(
     client: httpx.Client,
     asset: ReleaseAsset,
@@ -27,6 +38,8 @@ def download_asset(
     on_bytes: BytesFn | None = None,
 ) -> None:
     """Download one release asset to a file, and check its size and SHA-256 digest.
+
+    The digest is checked only when the asset has one (`has_sha256_digest`).
 
     The caller owns the destination file and removes it when this function raises.
 
@@ -69,7 +82,7 @@ def download_asset(
         raise YyamaError(
             f"Download of {asset.name} is incomplete: got {received} of {asset.size} bytes."
         )
-    if asset.digest is not None and asset.digest.startswith("sha256:"):
+    if asset.digest is not None and has_sha256_digest(asset):
         expected = asset.digest.removeprefix("sha256:").lower()
         if digest.hexdigest() != expected:
             raise YyamaError(

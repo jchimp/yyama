@@ -303,6 +303,27 @@ class TestFailure:
             setup.install()
         setup.assert_clean()
 
+    def test_says_when_an_archive_has_no_digest(self, setup: Setup, github: FakeGitHub) -> None:
+        # Old GitHub releases have no digest in their data.
+        release = github.release_json(REAL_TAG)
+        assets = release["assets"]
+        assert isinstance(assets, list)
+        for asset in assets:
+            asset["digest"] = None
+        github.overrides[tag_url(REAL_TAG)] = lambda: httpx.Response(200, json=release)
+
+        assert setup.install().status == "installed"
+
+        name = "llama-b12800-bin-win-cpu-x64.zip"
+        assert (
+            f"Warning: the release gives no SHA-256 digest for {name}. Only its size was checked."
+            in setup.logs
+        )
+
+    def test_does_not_warn_when_the_digest_was_checked(self, setup: Setup) -> None:
+        setup.install()
+        assert not any("digest" in line for line in setup.logs)
+
     def test_leaves_nothing_when_the_digest_does_not_match(
         self, setup: Setup, github: FakeGitHub
     ) -> None:
