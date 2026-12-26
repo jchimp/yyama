@@ -22,6 +22,10 @@ Rules for this file (release scripts read it, so keep the structure exact):
 
 ### Changed
 
+- A data file that a newer yyama wrote in a newer format (`installs.json`, `models.json`,
+  `state.json`, `config.toml` or a profile) now gives the message "was written by a newer
+  yyama" with the advice to upgrade. The files of this version have no format number and
+  are the same as before, so yyama 0.1.1 can still read them. (#47)
 - `llama install` prints a warning when GitHub gives no SHA-256 digest for an archive (old
   releases), because then only the size of the download was checked. (#45)
 
