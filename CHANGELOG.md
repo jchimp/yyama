@@ -26,10 +26,10 @@ Rules for this file (release scripts read it, so keep the structure exact):
   yyama was not tested with. Before, a new release of one of them could stop every
   command of a fresh install. The limits are Typer below 0.30, Textual below 9 and
   `huggingface_hub` below 3. (#38)
-- `llama install --force` is refused while a running server uses the install, with the same
-  message as `llama rm`, and before the download starts. Before, on Linux the install was
-  replaced, the server ran on, and `ps` showed it as `(external)`, so `stop <name>` did not
-  find it. The Install dialog of the TUI has the same check. (#42)
+- With a proxy set (`HTTP_PROXY`, `ALL_PROXY` or the system proxy of Windows), `run` no
+  longer waits for the full time limit and then reports that a working server was not ready,
+  `ps` no longer shows it as `not responding`, and the Dashboard and `stats` show the token
+  rates. The requests to a local server now go to the server and not to the proxy. (#40)
 
 ## 0.1.1 (2026-12-06)
 
