@@ -210,7 +210,10 @@ class TestList:
         top = cli("list")
         assert top.exit_code == 0
         assert top.stdout == cli("profile", "list").stdout
-        rows = [[cell.strip() for cell in line.split("│")] for line in top.stdout.splitlines()]
+        # Rich draws the lines of the header row heavy, but light on a Windows console that
+        # cannot show the heavy ones.
+        lines = top.stdout.replace("┃", "│").splitlines()
+        rows = [[cell.strip() for cell in line.split("│")] for line in lines]
         assert rows[0] == ["Name", "Model", "Port", "Status", "Default"]
         assert rows[2] == ["a", "qwen", "9000", "stopped", "yes"]
         assert rows[3] == ["b", "other", "auto", "running", "no"]
