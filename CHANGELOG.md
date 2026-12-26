@@ -22,6 +22,10 @@ Rules for this file (release scripts read it, so keep the structure exact):
 
 ### Fixed
 
+- A new install no longer takes a version of Typer, Textual or `huggingface_hub` that
+  yyama was not tested with. Before, a new release of one of them could stop every
+  command of a fresh install. The limits are Typer below 0.30, Textual below 9 and
+  `huggingface_hub` below 3. (#38)
 - With a proxy set (`HTTP_PROXY`, `ALL_PROXY` or the system proxy of Windows), `run` no
   longer waits for the full time limit and then reports that a working server was not ready,
   `ps` no longer shows it as `not responding`, and the Dashboard and `stats` show the token
