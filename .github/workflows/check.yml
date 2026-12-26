@@ -27,7 +27,9 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      # This action has no moving `v10` tag. The commit is release v10.4.2; a commit cannot
+      # be changed later, which a tag can.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       # uv takes the Python version from `.python-version`. `--locked` fails when `uv.lock`
       # does not agree with `pyproject.toml`.
       - run: uv sync --locked
