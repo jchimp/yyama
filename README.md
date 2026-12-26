@@ -30,14 +30,9 @@ and of CPU and GPU load, and the server log](assets/screenshot-01.png)
 The current release is version 0.1.1.
 
 - Windows 11: tested by hand, with an NVIDIA GPU.
-<<<<<<< HEAD
-- Linux: not yet tested by hand. The test suite runs on Windows only; there is no CI.
-- macOS: not supported.
-=======
 - Linux: not yet tested by hand. The test suite runs on Ubuntu and on Windows for each pull
   request (GitHub Actions).
-- macOS: not tested.
->>>>>>> main
+- macOS: not supported.
 
 ## Requirements
 
