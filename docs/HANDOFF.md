@@ -1,5 +1,5 @@
 # Handoff — yyama
-_Last updated: 2026-12-26 · branch: docs/handoff-answers · phase/checkpoint: n/a (after release 0.1.1, review work list in work)_
+_Last updated: 2026-12-26 · branch: docs/records-after-merges · phase/checkpoint: n/a (after release 0.1.1, review work list in work)_
 
 ## Status
 
@@ -24,13 +24,12 @@ _Last updated: 2026-12-26 · branch: docs/handoff-answers · phase/checkpoint: n
 - **Not tested:** a real server on Linux. The CI runs the unit tests on Ubuntu, but they use
   fakes for processes. The manual Linux run of the author is still to do. macOS is not
   supported (answer A2).
-- **Open pull requests:**
-  - #47: a format version for the data files (M-2). `SCHEMA_VERSION` in
-    `src/yyama/core/store.py`; a file of a newer yyama gives "upgrade", not "fix or remove
-    the file". The key `schema_version` is written only from version 2 on, so the files are
-    the same as those of 0.1.1. Decisions of the author: no downgrade support; profiles
-    included.
-  - #48: the test pilot waits for the new screen after each key (see the next point).
+- **Also merged:** #47, a format version for the data files (M-2). `SCHEMA_VERSION` is in
+  `src/yyama/core/store.py`; a file of a newer yyama gives "upgrade", not "fix or remove the
+  file". The key `schema_version` is written only from version 2 on, so the files are the
+  same as those of 0.1.1. Decisions of the author: no downgrade support; profiles included.
+  And #48: the test pilot waits for the new screen after each key (see the next point).
+- **No pull request is open** but the one that brings this text.
 - **TUI test failures under load (cause found):** on the Windows workstation under load,
   each full `pytest` run of 2026-12-25 had 1 to 3 failures in TUI tests. A test read a widget
   of a new screen right after the key, before the screen had composed it. One failure showed
@@ -50,7 +49,10 @@ _Last updated: 2026-12-26 · branch: docs/handoff-answers · phase/checkpoint: n
 
 - Checked `main` against the handoff of 2026-12-25: no newer work.
 - Opened #38 to #45 (see "Status"). All are merged.
-- Opened #47 (format version of the data files) and #48 (TUI tests under load).
+- Opened #47 (format version of the data files) and #48 (TUI tests under load). Both are
+  merged.
+- After the merges, `ROADMAP.md` had eight rows two times and `docs/PROGRESS.md` one line
+  two times (both sides of a conflict were kept). Corrected.
 - Merged `main` into the open branches after each merge and resolved the conflicts of the
   record files.
 - Recorded the answers A1 to A5 (below). After A2, the README says that macOS is not
@@ -90,10 +92,9 @@ and, when a user can see the change, a bullet under `## Unreleased` in `CHANGELO
 the check before each pull request, and read the result of the CI on the pull request:
 `uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest`
 
-1. The author merges #47 and #48 (and this pull request, #46).
-2. The author does the manual run on a Linux server (`ROADMAP.md`, row "One run of the whole
+1. The author does the manual run on a Linux server (`ROADMAP.md`, row "One run of the whole
    flow on a Linux server"). (H-3)
-3. `pytest-xdist` (M-4), after #48 is merged: parallel runs put more load on the TUI tests,
+2. `pytest-xdist` (M-4): parallel runs put more load on the TUI tests,
    and the one file-lock test (`test_times_out_when_another_command_holds_the_lock` in
    `tests/core/test_store.py`) must be independent of load first.
 

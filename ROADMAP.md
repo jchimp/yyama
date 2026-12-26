@@ -64,25 +64,18 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Feature | The same move from the Settings tab: a question after a folder change (Move, Set the folder only, Cancel), the move as a transfer that runs alone, `Ctrl+X` cancels | merged (#35) |
 | Bug | Empty lines in the details of the Files tab (a full-row field got the height of wrapped text), and in the details of an unreadable profile | merged (#36) |
 | Docs | `docs/PROGRESS.md` and `docs/HANDOFF.md`: the state after 0.1.1 and the open work list of the senior review of 2026-12-17 | merged (#37) |
-| Docs | Stale records: the README names version 0.1.0 (now 0.1.1); the rows of #36 and #37 say "open" | open (#39) |
-| Bug | A fresh install can get a new Typer, Textual or `huggingface_hub` that breaks the program: upper version limits for the three in `pyproject.toml` | open (#38) |
-| Bug | TUI tests fail once in a while on a machine under load: the `open_tab` helpers of the Profiles and llama.cpp tests read the table before the screen has composed it | open (#41) |
-| Bug | With `HTTP_PROXY` set, the health and metrics requests to a local server go to the proxy: `run` reports "not ready" for a server that works | open (#40) |
-| Polish | `llama install` does not say when a release archive has no SHA-256 digest, so only its size was checked | open (#45) |
-| Docs | README: a server log is rotated only at a start, so the log of a server that runs for a long time has no size limit | open (#44) |
-| Test | CI: a GitHub Actions workflow runs the check on Ubuntu and Windows for each pull request; two tests that depended on the terminal of the workstation corrected | open (#43) |
-| Bug | `llama install --force` replaces an install that a running server uses; on Linux yyama then loses the record of that server | open (#42) |
-| Bug | TUI tests fail once in a while on a machine under load, also with an error from the Files screen: a test read a widget of a new screen before the screen had composed it. The test pilot now waits for the screen after each key | open (#48) |
-| Feature | A format version (`schema_version`) for the record files, the config and the profiles: a file of a newer yyama gives "upgrade", not "fix or remove the file"; the key is written only from version 2 on | open (#47) |
-| Docs | Stale records: the README names version 0.1.0 (now 0.1.1); the rows of #36 and #37 say "open" | merged (#39) |
 | Bug | A fresh install can get a new Typer, Textual or `huggingface_hub` that breaks the program: upper version limits for the three in `pyproject.toml` | merged (#38) |
-| Bug | TUI tests fail once in a while on a machine under load: the `open_tab` helpers of the Profiles and llama.cpp tests read the table before the screen has composed it | merged (#41) |
+| Docs | Stale records: the README names version 0.1.0 (now 0.1.1); the rows of #36 and #37 say "open" | merged (#39) |
 | Bug | With `HTTP_PROXY` set, the health and metrics requests to a local server go to the proxy: `run` reports "not ready" for a server that works | merged (#40) |
-| Polish | `llama install` does not say when a release archive has no SHA-256 digest, so only its size was checked | merged (#45) |
-| Docs | README: a server log is rotated only at a start, so the log of a server that runs for a long time has no size limit | merged (#44) |
-| Test | CI: a GitHub Actions workflow runs the check on Ubuntu and Windows for each pull request; two tests that depended on the terminal of the workstation corrected | merged (#43) |
+| Bug | TUI tests fail once in a while on a machine under load: the `open_tab` helpers of the Profiles and llama.cpp tests read the table before the screen has composed it | merged (#41) |
 | Bug | `llama install --force` replaces an install that a running server uses; on Linux yyama then loses the record of that server | merged (#42) |
-| Docs | The answers to the open questions of the handoff; the README says that macOS is not supported; `docs/HANDOFF.md` and `docs/PROGRESS.md` after the pull requests of the review list | open (#46) |
+| Test | CI: a GitHub Actions workflow runs the check on Ubuntu and Windows for each pull request; two tests that depended on the terminal of the workstation corrected | merged (#43) |
+| Docs | README: a server log is rotated only at a start, so the log of a server that runs for a long time has no size limit | merged (#44) |
+| Polish | `llama install` does not say when a release archive has no SHA-256 digest, so only its size was checked | merged (#45) |
+| Docs | The answers to the open questions of the handoff; the README says that macOS is not supported; `docs/HANDOFF.md` and `docs/PROGRESS.md` after the pull requests of the review list | merged (#46) |
+| Feature | A format version (`schema_version`) for the record files, the config and the profiles: a file of a newer yyama gives "upgrade", not "fix or remove the file"; the key is written only from version 2 on | merged (#47) |
+| Bug | TUI tests fail once in a while on a machine under load, also with an error from the Files screen: a test read a widget of a new screen before the screen had composed it. The test pilot now waits for the screen after each key | merged (#48) |
+| Docs | Records after the merges of #38 to #48: eight roadmap rows were there two times, three rows said "open"; `docs/HANDOFF.md` and `docs/PROGRESS.md` | open (#49) |
 
 Open decisions for the author:
 
