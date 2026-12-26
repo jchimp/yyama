@@ -96,6 +96,9 @@ async def open_tab(pilot: Pilot[None]) -> ProfilesScreen:
     await pilot.press("4")
     screen = pilot.app.screen
     assert isinstance(screen, ProfilesScreen)
+    # The key changes the screen at once, but the screen composes its widgets in a later
+    # step. On a machine under load the table is not there yet.
+    await wait_until(pilot, lambda: bool(screen.query(DataTable)))
     table = screen.query_one(DataTable)
     await wait_until(pilot, lambda: table.row_count > 0)
     return screen
