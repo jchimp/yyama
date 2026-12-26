@@ -63,6 +63,7 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Feature | Move the files of the records to a new installs or models folder: `config set <folder key> <folder> --move`, with merge, `--dry-run` and `--yes` | merged (#34) |
 | Feature | The same move from the Settings tab: a question after a folder change (Move, Set the folder only, Cancel), the move as a transfer that runs alone, `Ctrl+X` cancels | merged (#35) |
 | Bug | Empty lines in the details of the Files tab (a full-row field got the height of wrapped text), and in the details of an unreadable profile | open (#36) |
+| Docs | `docs/PROGRESS.md` and `docs/HANDOFF.md`: the state after 0.1.1 and the open work list of the senior review of 2026-12-17 | open (#37) |
 
 Open decisions for the author:
 
