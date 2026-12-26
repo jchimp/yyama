@@ -22,6 +22,10 @@ Rules for this file (release scripts read it, so keep the structure exact):
 
 ### Fixed
 
+- A new install no longer takes a version of Typer, Textual or `huggingface_hub` that
+  yyama was not tested with. Before, a new release of one of them could stop every
+  command of a fresh install. The limits are Typer below 0.30, Textual below 9 and
+  `huggingface_hub` below 3. (#38)
 - `llama install --force` is refused while a running server uses the install, with the same
   message as `llama rm`, and before the download starts. Before, on Linux the install was
   replaced, the server ran on, and `ps` showed it as `(external)`, so `stop <name>` did not
