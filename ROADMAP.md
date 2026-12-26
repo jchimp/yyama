@@ -72,6 +72,7 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Docs | README: a server log is rotated only at a start, so the log of a server that runs for a long time has no size limit | open (#44) |
 | Test | CI: a GitHub Actions workflow runs the check on Ubuntu and Windows for each pull request; two tests that depended on the terminal of the workstation corrected | open (#43) |
 | Bug | `llama install --force` replaces an install that a running server uses; on Linux yyama then loses the record of that server | open (#42) |
+| Feature | A format version (`schema_version`) for the record files, the config and the profiles: a file of a newer yyama gives "upgrade", not "fix or remove the file"; the key is written only from version 2 on | open (#47) |
 
 Open decisions for the author:
 

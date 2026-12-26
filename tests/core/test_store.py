@@ -6,9 +6,10 @@ import pytest
 from filelock import FileLock
 from pydantic import BaseModel
 
+from yyama.core import store as store_module
 from yyama.core.errors import YyamaError
 from yyama.core.paths import Paths
-from yyama.core.schemas import Config, Install, ModelFile, Profile
+from yyama.core.schemas import Config, Install, ModelFile, Profile, RunningServer
 from yyama.core.store import (
     JsonStore,
     delete_profile_file,
@@ -303,3 +304,112 @@ class TestProfileFiles:
             rename_profile_file(paths, "none", "other")
         with pytest.raises(YyamaError, match="not a valid profile name"):
             rename_profile_file(paths, "fast", "../x")
+
+
+class TestSchemaVersion:
+    """The `schema_version` key of the record files, the config and the profiles."""
+
+    def test_a_json_file_is_written_without_the_key_and_as_pydantic_writes_it(
+        self, paths: Paths
+    ) -> None:
+        # Version 1 has no key, so yyama 0.1.x, which refuses a key that it does not know, can
+        # read the file. The text must be what 0.1.x wrote: the same indent, no escapes.
+        server = RunningServer(
+            name="fast", model="smol", install="b1-cpu", pid=7, host="gemüse.example", port=8080,
+            started_at=NOW,
+        )  # fmt: skip
+        state = open_stores(paths).state.update(
+            lambda current: current.model_copy(update={"servers": [server]})
+        )
+        text = paths.state_file.read_text(encoding="utf-8")
+        assert "schema_version" not in text
+        assert text == state.model_dump_json(indent=2) + "\n"
+
+    def test_the_config_and_a_profile_are_written_without_the_key(self, paths: Paths) -> None:
+        update_config(paths, lambda current: current.model_copy(update={"theme": "light"}))
+        write_profile(paths, Profile(name="fast", model="smol"))
+        assert "schema_version" not in paths.config_file.read_text(encoding="utf-8")
+        assert "schema_version" not in paths.profile_file("fast").read_text(encoding="utf-8")
+
+    def test_version_1_in_a_file_is_accepted(self, paths: Paths, file: Path) -> None:
+        file.parent.mkdir(parents=True)
+        file.write_text('{"schema_version": 1, "count": 3}', encoding="utf-8")
+        assert JsonStore(file, Counter).read() == Counter(count=3)
+        paths.home.mkdir(parents=True)
+        paths.config_file.write_text('schema_version = 1\ntheme = "light"\n', encoding="utf-8")
+        assert read_config(paths).theme == "light"
+        paths.profiles_dir.mkdir()
+        paths.profile_file("fast").write_text(
+            'schema_version = 1\nmodel = "smol"\n', encoding="utf-8"
+        )
+        assert read_profile(paths, "fast").model == "smol"
+
+    def test_a_json_file_of_a_newer_version_says_upgrade_and_is_not_changed(
+        self, file: Path
+    ) -> None:
+        file.parent.mkdir(parents=True)
+        # A key that this version does not know must not turn the message into "not valid".
+        text = '{"schema_version": 2, "count": 3, "new_key": true}'
+        file.write_text(text, encoding="utf-8")
+        store = JsonStore(file, Counter)
+        for action in (store.read, lambda: store.update(increment)):
+            with pytest.raises(YyamaError, match="was written by a newer yyama") as caught:
+                action()
+            assert "file format 2" in caught.value.message
+            assert "Upgrade yyama" in (caught.value.hint or "")
+        assert file.read_text(encoding="utf-8") == text
+
+    def test_the_config_of_a_newer_version_says_upgrade(self, paths: Paths) -> None:
+        paths.home.mkdir(parents=True)
+        text = 'schema_version = 2\nnew_key = "x"\n'
+        paths.config_file.write_text(text, encoding="utf-8")
+        with pytest.raises(YyamaError, match="was written by a newer yyama"):
+            read_config(paths)
+        with pytest.raises(YyamaError, match="was written by a newer yyama"):
+            update_config(paths, lambda current: current)
+        assert paths.config_file.read_text(encoding="utf-8") == text
+
+    def test_a_profile_of_a_newer_version_says_upgrade(self, paths: Paths) -> None:
+        paths.profiles_dir.mkdir(parents=True)
+        paths.profile_file("fast").write_text(
+            'schema_version = 3\nmodel = "smol"\nnew_key = 1\n', encoding="utf-8"
+        )
+        with pytest.raises(YyamaError, match="was written by a newer yyama") as caught:
+            read_profile(paths, "fast")
+        assert "file format 3" in caught.value.message
+
+    @pytest.mark.parametrize("value", ['"2"', "0", "-1", "true", "1.5", "null"])
+    def test_a_version_that_is_not_a_number_of_1_or_more_is_not_valid(
+        self, file: Path, value: str
+    ) -> None:
+        file.parent.mkdir(parents=True)
+        file.write_text(f'{{"schema_version": {value}, "count": 3}}', encoding="utf-8")
+        with pytest.raises(YyamaError, match="schema_version: must be a whole number"):
+            JsonStore(file, Counter).read()
+
+    def test_from_version_2_on_the_key_is_written_first_and_read_back(
+        self, paths: Paths, file: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(store_module, "SCHEMA_VERSION", 2)
+
+        store = JsonStore(file, Counter)
+        store.update(increment)
+        assert file.read_text(encoding="utf-8") == '{\n  "schema_version": 2,\n  "count": 1\n}\n'
+        assert store.read() == Counter(count=1)
+
+        config = update_config(paths, lambda current: current.model_copy(update={"theme": "light"}))
+        assert paths.config_file.read_text(encoding="utf-8").startswith("schema_version = 2\n")
+        assert read_config(paths) == config
+
+        profile = Profile(name="fast", model="smol", flags={"temp": 0.7})
+        write_profile(paths, profile)
+        text = paths.profile_file("fast").read_text(encoding="utf-8")
+        assert text.startswith("schema_version = 2\n")
+        assert read_profile(paths, "fast") == profile
+
+    def test_a_file_without_the_key_is_read_by_a_later_version(
+        self, file: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        JsonStore(file, Counter).update(increment)
+        monkeypatch.setattr(store_module, "SCHEMA_VERSION", 2)
+        assert JsonStore(file, Counter).read() == Counter(count=1)

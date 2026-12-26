@@ -14,7 +14,7 @@ finding in the review file.
 - [x] Refuse `llama install --force` while a running server uses the install (M-1)
 - [x] Correct the README version lines (0.1.0 to 0.1.1) and the `ROADMAP.md` row of #36 ("open" to "merged") (L-1)
 - [ ] Do the manual run of the whole flow on a Linux server, by the author (H-3)
-- [ ] Add `schema_version` to the record files and a "written by a newer yyama" error (M-2)
+- [x] Add `schema_version` to the record files and a "written by a newer yyama" error (M-2)
 - [x] Print a line when an install archive has no digest, so the SHA-256 check did not run (L-2)
 - [x] State in the README that a server log is rotated only at a start (M-3)
 - [ ] Run the tests in parallel with `pytest-xdist` (M-4)
