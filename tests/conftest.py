@@ -35,6 +35,10 @@ def yyama_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv(HOME_ENV_VAR, str(home))
     # Output in tests must not depend on the terminal of the person who runs them.
     monkeypatch.delenv("NO_COLOR", raising=False)
+    # Typer writes color codes into the captured `--help` text when `GITHUB_ACTIONS`,
+    # `FORCE_COLOR` or `PY_COLORS` is set. It reads them one time, at import, so a change of
+    # the environment here would be too late.
+    monkeypatch.setattr("typer.rich_utils.FORCE_TERMINAL", False)
     return home
 
 

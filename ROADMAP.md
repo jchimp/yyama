@@ -64,6 +64,7 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Feature | The same move from the Settings tab: a question after a folder change (Move, Set the folder only, Cancel), the move as a transfer that runs alone, `Ctrl+X` cancels | merged (#35) |
 | Bug | Empty lines in the details of the Files tab (a full-row field got the height of wrapped text), and in the details of an unreadable profile | open (#36) |
 | Docs | `docs/PROGRESS.md` and `docs/HANDOFF.md`: the state after 0.1.1 and the open work list of the senior review of 2026-12-17 | open (#37) |
+| Test | CI: a GitHub Actions workflow runs the check on Ubuntu and Windows for each pull request; two tests that depended on the terminal of the workstation corrected | open (#43) |
 
 Open decisions for the author:
 

@@ -10,7 +10,7 @@ finding in the review file.
 
 - [ ] Add upper version limits for `typer`, `textual` and `huggingface-hub` in `pyproject.toml` (H-1)
 - [ ] Make the health and metrics HTTP clients ignore proxy settings (`trust_env=False`), with a test (H-2)
-- [ ] Add a GitHub Actions workflow that runs the check on Ubuntu and Windows (H-3)
+- [x] Add a GitHub Actions workflow that runs the check on Ubuntu and Windows (H-3)
 - [ ] Refuse `llama install --force` while a running server uses the install (M-1)
 - [ ] Correct the README version lines (0.1.0 to 0.1.1) and the `ROADMAP.md` row of #36 ("open" to "merged") (L-1)
 - [ ] Do the manual run of the whole flow on a Linux server, by the author (H-3)
