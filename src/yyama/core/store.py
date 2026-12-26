@@ -6,6 +6,9 @@ example two `run` commands), and a plain read then write loses one of the change
 
 A file that is not valid is an error. It is never replaced silently, because that would
 destroy the user's data.
+
+Each file can have the key `schema_version` (see `SCHEMA_VERSION`). It is handled here and is
+not a field of the models, so that it does not show in `--json` output or as a setting.
 """
 
 import json
@@ -18,6 +21,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import cast
 
 import tomli_w
 from pydantic import BaseModel, ValidationError
@@ -28,6 +32,20 @@ from yyama.core.schemas import Config, InstallsFile, ModelsFile, Profile, StateF
 
 DEFAULT_LOCK_TIMEOUT = 10.0
 """Seconds that `update()` waits for another command to release the lock."""
+
+SCHEMA_VERSION = 1
+"""Version of the format of the record files, `config.toml` and the profile files.
+
+Raise it by 1 with a change that an older yyama cannot read (a new or renamed key, a new
+meaning of a value). A file with a higher number than this is refused with the advice to
+upgrade. A file without the key has version 1.
+
+The key is written only from version 2 on. yyama 0.1.x refuses a file with a key that it
+does not know, so files of version 1 stay readable by it. There is no downgrade support: an
+older yyama cannot read a file of a newer version.
+"""
+
+_SCHEMA_VERSION_KEY = "schema_version"
 
 _REPLACE_ATTEMPTS = 20
 _REPLACE_DELAY = 0.025
@@ -60,6 +78,41 @@ def describe_validation_error(error: ValidationError) -> str:
         message = item["msg"].removeprefix("Value error, ")
         parts.append(f"{location}: {message}" if location else message)
     return "; ".join(parts) + "."
+
+
+def _take_schema_version(path: Path, data: dict[str, object]) -> dict[str, object]:
+    """Check the `schema_version` key of the data of a file, and return the data without it.
+
+    Raises:
+        YyamaError: The version is not a number of 1 or more, or it is higher than
+            `SCHEMA_VERSION`.
+    """
+    if _SCHEMA_VERSION_KEY not in data:
+        return data
+    version = data[_SCHEMA_VERSION_KEY]
+    # A bool is an int in Python; `true` is not a version.
+    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        raise YyamaError(
+            f"{path} is not valid: {_SCHEMA_VERSION_KEY}: must be a whole number of 1 or more.",
+            "Fix the file. yyama does not change it.",
+        )
+    if version > SCHEMA_VERSION:
+        # Checked before the model sees the data: the keys of a newer format would give
+        # "is not valid" and the advice to fix or remove the file, which is wrong here.
+        raise YyamaError(
+            f"{path} was written by a newer yyama: it has file format {version}, and this "
+            f"yyama reads up to {SCHEMA_VERSION}.",
+            "Upgrade yyama, for example with `uv tool upgrade yyama`. Do not remove the "
+            "file; yyama does not change it.",
+        )
+    return {key: value for key, value in data.items() if key != _SCHEMA_VERSION_KEY}
+
+
+def _with_schema_version(data: dict[str, object]) -> dict[str, object]:
+    """Return the data of a file with the `schema_version` key first, from version 2 on."""
+    if SCHEMA_VERSION < 2:
+        return data
+    return {_SCHEMA_VERSION_KEY: SCHEMA_VERSION, **data}
 
 
 def replace_file(source: Path, target: Path) -> None:
@@ -188,6 +241,8 @@ class JsonStore[T: BaseModel]:
                 f"{self.path} is not valid JSON: {error}.",
                 "Fix or remove the file. yyama does not change it.",
             ) from error
+        if isinstance(data, dict):
+            data = _take_schema_version(self.path, cast("dict[str, object]", data))
         try:
             return self.model.model_validate(data)
         except ValidationError as error:
@@ -220,7 +275,10 @@ class JsonStore[T: BaseModel]:
                 raise YyamaError(
                     f"The change to {self.path} is not valid: {describe_validation_error(error)}"
                 ) from error
-            write_text_atomic(self.path, checked.model_dump_json(indent=2) + "\n")
+            data = _with_schema_version(checked.model_dump(mode="json"))
+            # The same text as `model_dump_json(indent=2)`, which cannot add a key.
+            text = json.dumps(data, indent=2, ensure_ascii=False)
+            write_text_atomic(self.path, text + "\n")
             return checked
 
 
@@ -305,6 +363,7 @@ def read_config(paths: Paths) -> Config:
     data = read_toml(paths.config_file)
     if data is None:
         return Config()
+    data = _take_schema_version(paths.config_file, data)
     try:
         return Config.model_validate(data)
     except ValidationError as error:
@@ -343,7 +402,7 @@ def update_config(
             raise YyamaError(
                 f"The new settings are not valid: {describe_validation_error(error)}"
             ) from error
-        write_toml(paths.config_file, _toml_data(checked))
+        write_toml(paths.config_file, _with_schema_version(_toml_data(checked)))
         return checked
 
 
@@ -396,6 +455,7 @@ def read_profile(paths: Paths, name: str) -> Profile:
         raise YyamaError(
             f"{file} is not valid: name: the file name is the profile name; remove the key."
         )
+    data = _take_schema_version(file, data)
     try:
         return Profile.model_validate({**data, "name": name})
     except ValidationError as error:
@@ -420,7 +480,7 @@ def write_profile(paths: Paths, profile: Profile) -> Path:
     for key in ("flags", "extra_args"):
         if not data.get(key):
             data.pop(key, None)
-    write_toml(file, data)
+    write_toml(file, _with_schema_version(data))
     return file
 
 

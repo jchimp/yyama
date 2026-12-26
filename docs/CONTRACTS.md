@@ -76,6 +76,13 @@ re-export.
   ```
 
 - A file that is not valid raises `YyamaError` with the file name. The file is not changed.
+- File format version: the record files, `config.toml` and the profile files can have the
+  key `schema_version`. The store reads and writes it; it is not a field of the models, so
+  a feature never sees it. A file without the key has version 1. A file with a version above
+  `store.SCHEMA_VERSION` raises `YyamaError` with the advice to upgrade. The key is written
+  only from version 2 on, so that yyama 0.1.x can read the files of version 1. When a change
+  makes a file that an older yyama cannot read (a new or renamed key, a new meaning of a
+  value), raise `SCHEMA_VERSION` by 1 in the same PR. There is no downgrade support.
 - `config.toml`: `read_config(paths)` and `update_config(paths, change)`. A field that is
   None or has its default is not written.
 - Profiles: the file name is the profile name; `name` is not in the file. The store functions
