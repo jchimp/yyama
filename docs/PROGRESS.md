@@ -10,13 +10,13 @@ finding in the review file.
 
 - [x] Add upper version limits for `typer`, `textual` and `huggingface-hub` in `pyproject.toml` (H-1)
 - [x] Make the health and metrics HTTP clients ignore proxy settings (`trust_env=False`), with a test (H-2)
-- [ ] Add a GitHub Actions workflow that runs the check on Ubuntu and Windows (H-3)
-- [ ] Refuse `llama install --force` while a running server uses the install (M-1)
+- [x] Add a GitHub Actions workflow that runs the check on Ubuntu and Windows (H-3)
+- [x] Refuse `llama install --force` while a running server uses the install (M-1)
 - [x] Correct the README version lines (0.1.0 to 0.1.1) and the `ROADMAP.md` row of #36 ("open" to "merged") (L-1)
 - [ ] Do the manual run of the whole flow on a Linux server, by the author (H-3)
 - [ ] Add `schema_version` to the record files and a "written by a newer yyama" error (M-2)
-- [ ] State in the README that a server log is rotated only at a start (M-3)
 - [x] Print a line when an install archive has no digest, so the SHA-256 check did not run (L-2)
+- [x] State in the README that a server log is rotated only at a start (M-3)
 - [ ] Run the tests in parallel with `pytest-xdist` (M-4)
 - [ ] Decide: delete `.review/` or add it to `.gitignore`
 - [ ] Delete the local branches `docs/records-30-31` and `fix/details-blank-lines` (merged, removed on GitHub)

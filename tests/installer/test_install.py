@@ -28,6 +28,18 @@ CPU_ZIP = download_url("llama-b12800-bin-win-cpu-x64.zip")
 CUDART_ZIP = download_url("cudart-llama-bin-win-cuda-12.4-x64.zip")
 
 
+def _server(install: str) -> RunningServer:
+    return RunningServer(
+        name="fast",
+        model="m",
+        install=install,
+        pid=4242,
+        host="127.0.0.1",
+        port=8080,
+        started_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+
+
 class Setup:
     """Everything that an install needs, with the outside world faked."""
 
@@ -397,6 +409,47 @@ class TestFailure:
         with pytest.raises(YyamaError, match="HTTP 500"):
             setup.install(force=True)
 
+        assert setup.records() == [first.install]
+        assert (setup.paths.install_dir("b12800-cpu") / "old-file").exists()
+        assert setup.folders() == ["b12800-cpu"]
+
+    def test_force_is_refused_before_the_download_while_a_server_uses_the_install(
+        self, setup: Setup
+    ) -> None:
+        first = setup.install()
+        setup.install(backend="vulkan")
+        (setup.paths.install_dir("b12800-cpu") / "old-file").write_bytes(b"x")
+        open_stores(setup.paths).state.update(
+            lambda state: state.model_copy(update={"servers": [_server("b12800-cpu")]})
+        )
+        setup.progress.clear()
+
+        with pytest.raises(YyamaError, match="used by a running server: fast") as caught:
+            setup.install(force=True)
+
+        assert "yyama stop" in (caught.value.hint or "")
+        assert not any(phase == "downloading" for phase, _, _ in setup.progress)
+        assert first.install in setup.records()
+        assert (setup.paths.install_dir("b12800-cpu") / "old-file").exists()
+        assert setup.folders() == ["b12800-cpu", "b12800-vulkan"]
+        # A server of another install does not block.
+        assert setup.install(backend="vulkan", force=True).status == "installed"
+
+    def test_force_is_refused_when_a_server_starts_during_the_download(
+        self, setup: Setup, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        first = setup.install()
+        (setup.paths.install_dir("b12800-cpu") / "old-file").write_bytes(b"x")
+        answers = [[], [_server("b12800-cpu")]]
+        monkeypatch.setattr(
+            "yyama.installer.install.servers_using_install",
+            lambda paths, install_id: answers.pop(0),
+        )
+
+        with pytest.raises(YyamaError, match="used by a running server: fast"):
+            setup.install(force=True)
+
+        assert answers == []
         assert setup.records() == [first.install]
         assert (setup.paths.install_dir("b12800-cpu") / "old-file").exists()
         assert setup.folders() == ["b12800-cpu"]
