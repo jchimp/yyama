@@ -3,11 +3,13 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 import httpx
+import pytest
 
 from tests.metrics.fakes import FakeSystem
 from tests.support import FakeClock
 from yyama.core.http import create_client
 from yyama.core.schemas import RunningServer
+from yyama.metrics import sampler as sampler_module
 from yyama.metrics.sampler import StatsSampler, process_vram_bytes
 from yyama.metrics.types import GpuSample, HardwareSample
 
@@ -269,3 +271,31 @@ def test_close_closes_only_a_client_that_the_sampler_made(fake_clock: FakeClock)
     assert not given.is_closed
     own = StatsSampler(list, hardware=world.hardware)
     own.close()
+
+
+def test_the_client_that_the_sampler_makes_ignores_proxy_settings(
+    fake_clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = World(fake_clock)
+    world.servers = [_server("a", 8150)]
+    world.metrics[8150] = lambda: httpx.Response(200, text=_metrics(1, 1))
+    seen: list[bool] = []
+
+    def make_client(*, trust_env: bool = True) -> httpx.Client:
+        seen.append(trust_env)
+        return create_client(transport=httpx.MockTransport(world.handler))
+
+    monkeypatch.setattr(sampler_module, "create_client", make_client)
+    sampler = StatsSampler(
+        lambda: list(world.servers),
+        clock=fake_clock,
+        hardware=world.hardware,
+        system=world.system,
+    )
+
+    sampler.tick()
+    sampler.close()
+
+    # The servers are local. With `HTTP_PROXY` set, a client that reads the environment sends
+    # the request for `/metrics` to the proxy.
+    assert seen == [False]
