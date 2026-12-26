@@ -53,6 +53,7 @@ def run_tui(fakes: FakeServices) -> RunTui:
         app = YyamaApp(fakes.services(), ascii_mode=ascii_mode, theme=theme)
         async with app.run_test(size=size) as pilot:
             await _wait_for_start(app, pilot)
+            _make_press_wait_for_the_screen(app, pilot)
             try:
                 yield app, pilot
             finally:
@@ -60,6 +61,33 @@ def run_tui(fakes: FakeServices) -> RunTui:
                 fakes.release_all()
 
     return run
+
+
+def _make_press_wait_for_the_screen(app: YyamaApp, pilot: Pilot[None]) -> None:
+    """Make `pilot.press` return only when the screen on top has all its widgets.
+
+    A key can open a tab or a dialog. Textual puts the new screen in place at once, but the
+    screen composes its widgets in later steps, and `press` does not wait for them. On a
+    machine under load, a test that reads a widget of the new screen right after the key got
+    `NoMatches`. The test then ended while the app was still at work, and the result of a
+    worker reached a screen without its widgets, which gave a second error from the
+    application code.
+
+    Here and not in each test: about 35 places press a tab key, and each new one would need
+    the same wait.
+    """
+    press = pilot.press
+
+    async def press_and_wait(*keys: str) -> None:
+        await press(*keys)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 5.0
+        # `is_mounted` is true after the mount event of the screen, which Textual sends when
+        # all the widgets of the screen are mounted.
+        while not app.screen.is_mounted and loop.time() < deadline:
+            await pilot.pause(0.005)
+
+    pilot.press = press_and_wait
 
 
 async def _wait_for_start(app: YyamaApp, pilot: Pilot[None]) -> None:
