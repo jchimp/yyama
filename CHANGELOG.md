@@ -20,6 +20,8 @@ Rules for this file (release scripts read it, so keep the structure exact):
 
 ## Unreleased
 
+## 0.1.6 (2026-12-26)
+
 ### Changed
 
 - A data file that a newer yyama wrote in a newer format (`installs.json`, `models.json`,
