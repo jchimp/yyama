@@ -174,7 +174,7 @@ git clone https://github.com/jchimp/yyama
 cd yyama
 uv sync
 uv run yyama --help
-uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest
+uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest -n auto
 ```
 
 How to build and release: `scripts/BUILD.md` and `scripts/RELEASE.md`.

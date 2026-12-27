@@ -76,6 +76,7 @@ Found in the reviews of waves 1 to 3. One pull request per line or small group.
 | Feature | A format version (`schema_version`) for the record files, the config and the profiles: a file of a newer yyama gives "upgrade", not "fix or remove the file"; the key is written only from version 2 on | merged (#47) |
 | Bug | TUI tests fail once in a while on a machine under load, also with an error from the Files screen: a test read a widget of a new screen before the screen had composed it. The test pilot now waits for the screen after each key | merged (#48) |
 | Docs | Records after the merges of #38 to #48: eight roadmap rows were there two times, three rows said "open"; `docs/HANDOFF.md` and `docs/PROGRESS.md` | open (#49) |
+| Speed | The tests run in parallel with `pytest-xdist` (`pytest -n auto` in the check and in the CI): about 1 minute, where the serial run takes 4 minutes or more; the lock test with eight threads no longer depends on load | open (#50) |
 
 Open decisions for the author:
 
@@ -83,8 +84,6 @@ Open decisions for the author:
   it, or show the two or three most important keys of each tab.
 - A path that is cut in the middle shows its full text only in the tooltip. Add a key that
   shows or copies it, or not.
-- Run the tests in parallel with `pytest-xdist` (3 to 4 times faster). One file-lock test
-  must be made independent of load first.
 - The suite is 7 to 10 times slower in its file work in some periods. A scan exclusion or a
   Dev Drive for the temp folder of the tests is the likely fix; both are system settings.
 

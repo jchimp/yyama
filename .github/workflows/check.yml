@@ -36,4 +36,5 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pyright
-      - run: uv run pytest
+      # In parallel, one process per CPU core: the same command as the check of CLAUDE.md.
+      - run: uv run pytest -n auto

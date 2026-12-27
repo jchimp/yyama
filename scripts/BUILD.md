@@ -20,7 +20,7 @@ Workstation PowerShell, from the repository root:
 ```powershell
 uv sync
 uv run yyama --help
-uv run ruff check . ; uv run ruff format --check . ; uv run pyright ; uv run pytest
+uv run ruff check . ; uv run ruff format --check . ; uv run pyright ; uv run pytest -n auto
 ```
 
 The repository is in a Dropbox folder. After `.venv` exists, mark it so that

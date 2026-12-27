@@ -102,9 +102,12 @@ class TestJsonStore:
 
     def test_does_not_lose_changes_when_updates_run_at_the_same_time(self, file: Path) -> None:
         # Separate store objects stand in for separate CLI processes.
+        # The long time limit: the test is about lost changes, not about speed. With the
+        # default of 10 seconds, a thread ran out of time when other test processes did file
+        # work at the same moment (a parallel run, or a slow disk).
         def work() -> None:
             for _ in range(5):
-                JsonStore(file, Counter).update(increment)
+                JsonStore(file, Counter, lock_timeout=300).update(increment)
 
         threads = [threading.Thread(target=work) for _ in range(8)]
         for thread in threads:
